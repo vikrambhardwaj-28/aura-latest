@@ -1,0 +1,123 @@
+name: Aura Music Desktop Releases (Windows & macOS)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+  tags:
+    - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build Windows x64 (.exe)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (Kotlin toolchain)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Set up JDK 25 (Gradle JVM)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '25'
+
+      - name: Build Windows Installer (.exe) & Portable App
+        shell: pwsh
+        run: |
+          .\gradlew.bat :desktop:packageExe :desktop:createDistributable --console=plain
+          New-Item -ItemType Directory -Force -Path release-windows | Out-Null
+          $exe = Get-ChildItem "desktop\build\compose\binaries\main\exe\*.exe" | Select-Object -First 1
+          Copy-Item $exe.FullName "release-windows\Aura-Music-Windows-x64.exe"
+          Compress-Archive -Path "desktop\build\compose\binaries\main\app\Aura Music\*" -DestinationPath "release-windows\Aura-Music-Windows-Portable-x64.zip" -Force
+
+      - name: Upload Windows Release Assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-assets
+          path: release-windows/*
+          if-no-files-found: error
+
+  build-macos-apple-silicon:
+    name: Build macOS Apple Silicon (.dmg)
+    runs-on: macos-14
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (Kotlin toolchain)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Set up JDK 25 (Gradle JVM)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '25'
+
+      - name: Compile Native Swift CoreAudio Daemon
+        run: |
+          swiftc -O desktop/macos/aura_audio.swift -o desktop/src/main/resources/macos/aura-audio \
+            -framework AVFoundation -framework MediaPlayer -framework MediaToolbox -framework Foundation
+          chmod +x desktop/src/main/resources/macos/aura-audio
+
+      - name: Build macOS Apple Silicon DMG (.dmg)
+        run: |
+          chmod +x gradlew
+          ./gradlew :desktop:packageDmg --console=plain
+          mkdir -p release-macos
+          DMG_FILE=$(ls desktop/build/compose/binaries/main/dmg/*.dmg | head -n 1)
+          cp "$DMG_FILE" "release-macos/Aura-Music-macOS-AppleSilicon.dmg"
+
+      - name: Upload macOS Release Assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-assets
+          path: release-macos/*
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-windows, build-macos-apple-silicon]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Windows Assets
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-assets
+          path: release-assets
+
+      - name: Download macOS Assets
+        uses: actions/download-artifact@v4
+        with:
+          name: macos-assets
+          path: release-assets
+
+      - name: Publish Release with Separate Windows & macOS Installers
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v1.0.0' }}
+          name: Aura Music Desktop v1.0.0
+          make_latest: true
+          generate_release_notes: false
+          body: |
+            ## Aura Music Desktop — Downloads
+
+            Choose the installer for your operating system:
+
+            - **Windows (Windows 10 / 11 64-bit):** Download `Aura-Music-Windows-x64.exe` (or `Aura-Music-Windows-Portable-x64.zip` for no-install portable use)
+            - **macOS Apple Silicon (M1 / M2 / M3 / M4):** Download `Aura-Music-macOS-AppleSilicon.dmg`, open it, and drag **Aura Music** into **Applications**
+          files: |
+            release-assets/Aura-Music-Windows-x64.exe
+            release-assets/Aura-Music-Windows-Portable-x64.zip
+            release-assets/Aura-Music-macOS-AppleSilicon.dmg

@@ -1,0 +1,33 @@
+Material 3 YouTube Music client for Android
+
+Features:
+
+- Play any song or video from YT Music
+- Background playback 
+- Personalized quick picks 
+- Library management 
+- Download and cache songs for offline playback
+- Search for songs, albums, artists, videos and playlists
+- Live lyrics 
+- YouTube Music account login support
+- Syncing of songs, artists, albums and playlists, from and to your account
+- Skip silence 
+- Import playlists 
+- Audio normalization 
+- Adjust tempo/pitch 
+- Local playlist management
+- Reorder songs in playlist or queue 
+- Light - Dark - black - Dynamic theme
+- Sleep timer
+- Material 3 
+- etc.
+
+Network services used:
+
+- YouTube Music (music.youtube.com) for streaming, search and library sync
+- Shazam for song recognition
+- Lyrics providers: Kugou, Lrclib, Paxsenix, LyricsPlus mirrors, Better Lyrics
+- Return YouTube Dislike for dislike counts
+- Listen Together server (wss://listen.sakayori.studio) for synced listening sessions
+- Player cipher configs fetched from GitHub (Sakayorii/faraday, ZemerTeam/zemer-cipher)
+- Optional: Discord Rich Presence, AI translation (OpenRouter, Mistral, DeepL) using your own API keys
