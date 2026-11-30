@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   build-windows:
-    name: Build Windows x64 (.exe & .zip)
+    name: Build Windows x64 (.exe, .msi & portable .zip)
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -44,24 +44,27 @@ jobs:
       - name: Build Windows Executable & Distributable
         shell: pwsh
         run: |
-          .\gradlew.bat :desktop:packageDistributionForCurrentOS :desktop:createDistributable --console=plain
+          .\gradlew.bat :desktop:packageExe :desktop:packageMsi :desktop:createDistributable --console=plain
           New-Item -ItemType Directory -Force -Path release-windows | Out-Null
           
-          # Find generated installer (.exe or .msi)
-          $exe = Get-ChildItem -Path "desktop\build\compose\binaries\main" -Filter "*.exe" -Recurse | Select-Object -First 1
-          if ($exe) {
-            Copy-Item $exe.FullName "release-windows\Aura-Music-Windows-x64.exe"
-            Write-Host "Found EXE: $($exe.FullName)"
+          # 1. Real Installer EXE from exe directory (NOT the launcher stub in app/)
+          $realExe = Get-ChildItem -Path "desktop\build\compose\binaries\main\exe" -Filter "*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($realExe) {
+            Copy-Item $realExe.FullName "release-windows\Aura-Music-Windows-x64.exe"
+            Write-Host "Found Real EXE Installer: $($realExe.FullName) ($($realExe.Length) bytes)"
           } else {
-            $msi = Get-ChildItem -Path "desktop\build\compose\binaries\main" -Filter "*.msi" -Recurse | Select-Object -First 1
-            if ($msi) {
-              Copy-Item $msi.FullName "release-windows\Aura-Music-Windows-x64.msi"
-              Write-Host "Found MSI: $($msi.FullName)"
-            }
+            Write-Warning "No EXE found in desktop\build\compose\binaries\main\exe"
           }
 
-          # Portable ZIP
-          $appDir = Get-ChildItem -Path "desktop\build\compose\binaries\main\app" | Select-Object -First 1
+          # 2. Windows MSI Installer
+          $realMsi = Get-ChildItem -Path "desktop\build\compose\binaries\main\msi" -Filter "*.msi" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($realMsi) {
+            Copy-Item $realMsi.FullName "release-windows\Aura-Music-Windows-x64.msi"
+            Write-Host "Found Real MSI Installer: $($realMsi.FullName) ($($realMsi.Length) bytes)"
+          }
+
+          # 3. Portable ZIP (contains app/ + runtime/ + Aura Music.exe)
+          $appDir = Get-ChildItem -Path "desktop\build\compose\binaries\main\app" -ErrorAction SilentlyContinue | Select-Object -First 1
           if ($appDir) {
             Compress-Archive -Path "$($appDir.FullName)\*" -DestinationPath "release-windows\Aura-Music-Windows-Portable-x64.zip" -Force
             Write-Host "Created Portable ZIP from: $($appDir.FullName)"
@@ -73,95 +76,3 @@ jobs:
           name: windows-assets
           path: release-windows/*
           if-no-files-found: error
-
-  build-macos-apple-silicon:
-    name: Build macOS Apple Silicon (.dmg)
-    runs-on: macos-14
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 21 (Kotlin toolchain)
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '21'
-
-      - name: Set up JDK 25 (Gradle JVM)
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '25'
-
-      - name: Compile Native Swift CoreAudio Daemon
-        run: |
-          swiftc -O desktop/macos/aura_audio.swift -o desktop/src/main/resources/macos/aura-audio \
-            -framework AVFoundation -framework MediaPlayer -framework MediaToolbox -framework Foundation
-          chmod +x desktop/src/main/resources/macos/aura-audio
-
-      - name: Build macOS Apple Silicon DMG
-        run: |
-          chmod +x gradlew
-          ./gradlew :desktop:packageDmg --console=plain
-          mkdir -p release-macos
-          DMG_FILE=$(ls desktop/build/compose/binaries/main/dmg/*.dmg | head -n 1)
-          cp "$DMG_FILE" "release-macos/Aura-Music-macOS-AppleSilicon.dmg"
-
-      - name: Upload macOS Release Assets
-        uses: actions/upload-artifact@v4
-        with:
-          name: macos-assets
-          path: release-macos/*
-          if-no-files-found: error
-
-  publish-release:
-    name: Publish GitHub Release
-    needs: [build-windows, build-macos-apple-silicon]
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Download Windows Assets
-        uses: actions/download-artifact@v4
-        with:
-          name: windows-assets
-          path: release-assets
-
-      - name: Download macOS Assets
-        uses: actions/download-artifact@v4
-        with:
-          name: macos-assets
-          path: release-assets
-
-      - name: Determine Tag Name
-        id: release_tag
-        shell: bash
-        run: |
-          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
-            echo "tag=${{ github.ref_name }}" >> $GITHUB_OUTPUT
-          else
-            echo "tag=v1.0.0" >> $GITHUB_OUTPUT
-          fi
-
-      - name: Publish Release with Separate Windows & macOS Installers
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.release_tag.outputs.tag }}
-          name: Aura Music Desktop ${{ steps.release_tag.outputs.tag }}
-          make_latest: true
-          generate_release_notes: false
-          body: |
-            ## 🎵 Aura Music Desktop — Multiplatform Releases
-
-            Choose and download the installer tailored for your operating system:
-
-            | Platform | Architecture | File | Description |
-            | :--- | :--- | :--- | :--- |
-            | 🪟 **Windows** | `x64 (64-bit)` | [**Aura-Music-Windows-x64.exe**](https://github.com/vikrambhardwaj-28/aura-latest/releases/latest/download/Aura-Music-Windows-x64.exe) | Native Windows Installer with Start Menu and Desktop shortcuts |
-            | 🪟 **Windows** | `x64 (Portable)` | [**Aura-Music-Windows-Portable-x64.zip**](https://github.com/vikrambhardwaj-28/aura-latest/releases/latest/download/Aura-Music-Windows-Portable-x64.zip) | Portable standalone zip (extract and run without installing) |
-            | 🍏 **macOS** | `Apple Silicon (M1/M2/M3/M4)` | [**Aura-Music-macOS-AppleSilicon.dmg**](https://github.com/vikrambhardwaj-28/aura-latest/releases/latest/download/Aura-Music-macOS-AppleSilicon.dmg) | Native Apple Silicon DMG disk image |
-
-            ---
-            *Crafted with Liquid Glass UI by Vikram Bhardwaj*
-          files: release-assets/*
