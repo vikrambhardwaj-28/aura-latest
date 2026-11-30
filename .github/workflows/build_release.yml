@@ -3,16 +3,17 @@ name: Aura Music Desktop Releases (Windows & macOS)
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
-  tags:
-    - 'v*'
+    branches:
+      - main
+    tags:
+      - 'v*'
 
 permissions:
   contents: write
 
 jobs:
   build-windows:
-    name: Build Windows x64 (.exe)
+    name: Build Windows x64 (.exe & .zip)
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -30,14 +31,41 @@ jobs:
           distribution: 'temurin'
           java-version: '25'
 
-      - name: Build Windows Installer (.exe) & Portable App
+      - name: Install WiX Toolset
         shell: pwsh
         run: |
-          .\gradlew.bat :desktop:packageExe :desktop:createDistributable --console=plain
+          if (-not (Get-Command candle.exe -ErrorAction SilentlyContinue)) {
+            choco install wixtoolset -y --no-progress
+            $env:Path += ";C:\Program Files (x86)\WiX Toolset v3.11\bin"
+            [Environment]::SetEnvironmentVariable("Path", $env:Path, [EnvironmentVariableTarget]::Machine)
+            echo "C:\Program Files (x86)\WiX Toolset v3.11\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          }
+
+      - name: Build Windows Executable & Distributable
+        shell: pwsh
+        run: |
+          .\gradlew.bat :desktop:packageDistributionForCurrentOS :desktop:createDistributable --console=plain
           New-Item -ItemType Directory -Force -Path release-windows | Out-Null
-          $exe = Get-ChildItem "desktop\build\compose\binaries\main\exe\*.exe" | Select-Object -First 1
-          Copy-Item $exe.FullName "release-windows\Aura-Music-Windows-x64.exe"
-          Compress-Archive -Path "desktop\build\compose\binaries\main\app\Aura Music\*" -DestinationPath "release-windows\Aura-Music-Windows-Portable-x64.zip" -Force
+          
+          # Find generated installer (.exe or .msi)
+          $exe = Get-ChildItem -Path "desktop\build\compose\binaries\main" -Filter "*.exe" -Recurse | Select-Object -First 1
+          if ($exe) {
+            Copy-Item $exe.FullName "release-windows\Aura-Music-Windows-x64.exe"
+            Write-Host "Found EXE: $($exe.FullName)"
+          } else {
+            $msi = Get-ChildItem -Path "desktop\build\compose\binaries\main" -Filter "*.msi" -Recurse | Select-Object -First 1
+            if ($msi) {
+              Copy-Item $msi.FullName "release-windows\Aura-Music-Windows-x64.msi"
+              Write-Host "Found MSI: $($msi.FullName)"
+            }
+          }
+
+          # Portable ZIP
+          $appDir = Get-ChildItem -Path "desktop\build\compose\binaries\main\app" | Select-Object -First 1
+          if ($appDir) {
+            Compress-Archive -Path "$($appDir.FullName)\*" -DestinationPath "release-windows\Aura-Music-Windows-Portable-x64.zip" -Force
+            Write-Host "Created Portable ZIP from: $($appDir.FullName)"
+          }
 
       - name: Upload Windows Release Assets
         uses: actions/upload-artifact@v4
@@ -71,7 +99,7 @@ jobs:
             -framework AVFoundation -framework MediaPlayer -framework MediaToolbox -framework Foundation
           chmod +x desktop/src/main/resources/macos/aura-audio
 
-      - name: Build macOS Apple Silicon DMG (.dmg)
+      - name: Build macOS Apple Silicon DMG
         run: |
           chmod +x gradlew
           ./gradlew :desktop:packageDmg --console=plain
@@ -91,6 +119,9 @@ jobs:
     needs: [build-windows, build-macos-apple-silicon]
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Download Windows Assets
         uses: actions/download-artifact@v4
         with:
@@ -103,21 +134,34 @@ jobs:
           name: macos-assets
           path: release-assets
 
+      - name: Determine Tag Name
+        id: release_tag
+        shell: bash
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            echo "tag=${{ github.ref_name }}" >> $GITHUB_OUTPUT
+          else
+            echo "tag=v1.0.0" >> $GITHUB_OUTPUT
+          fi
+
       - name: Publish Release with Separate Windows & macOS Installers
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v1.0.0' }}
-          name: Aura Music Desktop v1.0.0
+          tag_name: ${{ steps.release_tag.outputs.tag }}
+          name: Aura Music Desktop ${{ steps.release_tag.outputs.tag }}
           make_latest: true
           generate_release_notes: false
           body: |
-            ## Aura Music Desktop — Downloads
+            ## 🎵 Aura Music Desktop — Multiplatform Releases
 
-            Choose the installer for your operating system:
+            Choose and download the installer tailored for your operating system:
 
-            - **Windows (Windows 10 / 11 64-bit):** Download `Aura-Music-Windows-x64.exe` (or `Aura-Music-Windows-Portable-x64.zip` for no-install portable use)
-            - **macOS Apple Silicon (M1 / M2 / M3 / M4):** Download `Aura-Music-macOS-AppleSilicon.dmg`, open it, and drag **Aura Music** into **Applications**
-          files: |
-            release-assets/Aura-Music-Windows-x64.exe
-            release-assets/Aura-Music-Windows-Portable-x64.zip
-            release-assets/Aura-Music-macOS-AppleSilicon.dmg
+            | Platform | Architecture | File | Description |
+            | :--- | :--- | :--- | :--- |
+            | 🪟 **Windows** | `x64 (64-bit)` | [**Aura-Music-Windows-x64.exe**](https://github.com/vikrambhardwaj-28/aura-latest/releases/latest/download/Aura-Music-Windows-x64.exe) | Native Windows Installer with Start Menu and Desktop shortcuts |
+            | 🪟 **Windows** | `x64 (Portable)` | [**Aura-Music-Windows-Portable-x64.zip**](https://github.com/vikrambhardwaj-28/aura-latest/releases/latest/download/Aura-Music-Windows-Portable-x64.zip) | Portable standalone zip (extract and run without installing) |
+            | 🍏 **macOS** | `Apple Silicon (M1/M2/M3/M4)` | [**Aura-Music-macOS-AppleSilicon.dmg**](https://github.com/vikrambhardwaj-28/aura-latest/releases/latest/download/Aura-Music-macOS-AppleSilicon.dmg) | Native Apple Silicon DMG disk image |
+
+            ---
+            *Crafted with Liquid Glass UI by Vikram Bhardwaj*
+          files: release-assets/*
