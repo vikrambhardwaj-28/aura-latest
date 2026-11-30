@@ -1,6 +1,6 @@
 # Aura Music
 
-> **Liquid Glass Music Experience** crafted by **Vikram Bhardwaj** — available for **Android (`.apk`)**, **Windows (`.exe`)**, and **macOS Apple Silicon (`.dmg`)**.
+> **Liquid Glass Music Experience** crafted by **Vikram Bhardwaj** — available for **Windows (`.exe` / `.msi`)**, **Android (`.apk`)**, and **macOS Apple Silicon (`.dmg`)**.
 
 ---
 
@@ -8,14 +8,15 @@
 
 Choose the download tailored for your device:
 
-| Platform | Target Architecture | Package Type | Direct Download Link |
-| :--- | :--- | :--- | :--- |
-| 📱 **Android** | `Android 8.0+ (Universal)` | **Android APK (`.apk`)** | [**Download Aura-Music-Android.apk**](https://github.com/vikrambhardwaj-28/aura-latest/releases/download/v1.0.0/Aura-Music-Android.apk) |
-| 🪟 **Windows 10 / 11** | `x64 (64-bit)` | **Installer (`.exe`)** | [**Download Aura-Music-Windows-x64.exe**](https://github.com/vikrambhardwaj-28/aura-latest/releases/download/v1.0.0/Aura-Music-Windows-x64.exe) |
-| 🪟 **Windows 10 / 11** | `x64 (Portable)` | **Portable Standalone (`.zip`)** | [**Download Aura-Music-Windows-Portable-x64.zip**](https://github.com/vikrambhardwaj-28/aura-latest/releases/download/v1.0.0/Aura-Music-Windows-Portable-x64.zip) |
-| 🍏 **macOS** | `Apple Silicon (M1 / M2 / M3 / M4)` | **Disk Image (`.dmg`)** | [**Download Aura-Music-macOS-AppleSilicon.dmg**](https://github.com/vikrambhardwaj-28/aura-latest/releases/download/v1.0.0/Aura-Music-macOS-AppleSilicon.dmg) |
+| Platform | Format / Type | File Size | Direct Download Link | Description |
+| :--- | :--- | :--- | :--- | :--- |
+| 🪟 **Windows 10 / 11** | **Setup Installer (`.exe`)** | `105.7 MB` | [**Download Aura-Music-Windows-x64.exe**](https://github.com/vikrambhardwaj-28/aura-latest/releases/download/v1.0.0/Aura-Music-Windows-x64.exe) | Complete standalone installer (bundled JRE + Desktop shortcut) |
+| 🪟 **Windows 10 / 11** | **MSI Installer (`.msi`)** | `105.1 MB` | [**Download Aura-Music-Windows-x64.msi**](https://github.com/vikrambhardwaj-28/aura-latest/releases/download/v1.0.0/Aura-Music-Windows-x64.msi) | Windows standard MSI installation wizard |
+| 🪟 **Windows 10 / 11** | **Portable App (`.zip`)** | `104.5 MB` | [**Download Aura-Music-Windows-Portable-x64.zip**](https://github.com/vikrambhardwaj-28/aura-latest/releases/download/v1.0.0/Aura-Music-Windows-Portable-x64.zip) | Portable zip (extract anywhere & run without installing) |
+| 📱 **Android** | **Android App (`.apk`)** | `50.5 MB` | [**Download Aura-Music-Android.apk**](https://github.com/vikrambhardwaj-28/aura-latest/releases/download/v1.0.0/Aura-Music-Android.apk) | Native Android App (Background Playback, Synced Lyrics) |
+| 🍏 **macOS** | **Disk Image (`.dmg`)** | `115.3 MB` | [**Download Aura-Music-macOS-AppleSilicon.dmg**](https://github.com/vikrambhardwaj-28/aura-latest/releases/download/v1.0.0/Aura-Music-macOS-AppleSilicon.dmg) | Native Apple Silicon M1/M2/M3/M4 DMG disk image |
 
-Or browse all releases & artifacts on the [**GitHub Releases Page**](https://github.com/vikrambhardwaj-28/aura-latest/releases/latest).
+Browse all releases & artifacts on the [**GitHub Releases Page**](https://github.com/vikrambhardwaj-28/aura-latest/releases/tag/v1.0.0).
 
 ---
 
@@ -29,9 +30,9 @@ Or browse all releases & artifacts on the [**GitHub Releases Page**](https://git
   - **Playback Speed**: Adjust speed from `0.75x` to `2.0x`.
 - **Fast Offline Mode**: Multi-chunk download caching allowing instant offline playback.
 - **Cross-Platform Native Experience**:
-  - **Android**: Full background audio service, media notifications, lockscreen playback, and Material/Liquid design.
+  - **Windows**: Built-in Windows background audio engine with system shortcuts (`Ctrl+K`), Start Menu and Desktop shortcuts.
   - **macOS**: Native Swift CoreAudio daemon with hardware media keys and Control Center integration.
-  - **Windows**: Built-in Windows background audio engine with system shortcuts (`Ctrl+K`).
+  - **Android**: Full background audio service, media notifications, lockscreen playback, and Material/Liquid design.
 
 ---
 
