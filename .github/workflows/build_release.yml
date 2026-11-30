@@ -76,3 +76,9 @@ jobs:
           name: windows-assets
           path: release-windows/*
           if-no-files-found: error
+
+      - name: Publish Windows Assets Directly to v1.0.0 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          files: release-windows/*
