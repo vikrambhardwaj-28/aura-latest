@@ -28,6 +28,7 @@ namespace AuraWinAudio
 
         public const int MPV_EVENT_NONE = 0;
         public const int MPV_EVENT_SHUTDOWN = 1;
+        public const int MPV_EVENT_LOG_MESSAGE = 2;
         public const int MPV_EVENT_START_FILE = 6;
         public const int MPV_EVENT_END_FILE = 7;
         public const int MPV_EVENT_FILE_LOADED = 8;
@@ -46,6 +47,15 @@ namespace AuraWinAudio
             public int error;
             public ulong reply_userdata;
             public IntPtr data;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct MpvEventLogMessage
+        {
+            public IntPtr prefix;
+            public IntPtr level;
+            public IntPtr text;
+            public int log_level;
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -94,6 +104,9 @@ namespace AuraWinAudio
 
         [DllImport("libmpv-2.dll", CallingConvention = CallingConvention.Cdecl)]
         public static extern IntPtr mpv_error_string(int error);
+
+        [DllImport("libmpv-2.dll", CallingConvention = CallingConvention.Cdecl)]
+        public static extern int mpv_request_log_messages(IntPtr ctx, byte[] min_level);
 
         public static byte[] Utf8(string s)
         {
@@ -160,6 +173,7 @@ namespace AuraWinAudio
         private static bool desiredPaused = false;
         private static long seekingUntilMs = 0;
         private static readonly Stopwatch Clock = Stopwatch.StartNew();
+        private static string lastMpvErrorLog = "";
 
         private static double currentVolume = 0.85;
         private static double currentRate = 1.0;
@@ -205,20 +219,13 @@ namespace AuraWinAudio
                 NativeMpv.mpv_set_option_string(mpv, NativeMpv.Utf8("cache"), NativeMpv.Utf8("yes"));
                 NativeMpv.mpv_set_option_string(mpv, NativeMpv.Utf8("demuxer-max-bytes"), NativeMpv.Utf8("32MiB"));
                 NativeMpv.mpv_set_option_string(mpv, NativeMpv.Utf8("demuxer-readahead-secs"), NativeMpv.Utf8("30"));
-                NativeMpv.mpv_set_option_string(
-                    mpv,
-                    NativeMpv.Utf8("stream-lavf-o"),
-                    NativeMpv.Utf8("reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=5")
-                );
+                NativeMpv.mpv_set_option_string(mpv, NativeMpv.Utf8("tls-verify"), NativeMpv.Utf8("no"));
+                NativeMpv.mpv_set_option_string(mpv, NativeMpv.Utf8("ytdl"), NativeMpv.Utf8("no"));
 
                 string aoOverride = Environment.GetEnvironmentVariable("AURA_WIN_AO");
                 if (!string.IsNullOrEmpty(aoOverride))
                 {
                     NativeMpv.mpv_set_option_string(mpv, NativeMpv.Utf8("ao"), NativeMpv.Utf8(aoOverride));
-                }
-                else
-                {
-                    NativeMpv.mpv_set_option_string(mpv, NativeMpv.Utf8("ao"), NativeMpv.Utf8("wasapi,winmm,sdl"));
                 }
 
                 int initErr = NativeMpv.mpv_initialize(mpv);
@@ -228,6 +235,8 @@ namespace AuraWinAudio
                     NativeMpv.mpv_terminate_destroy(mpv);
                     return 1;
                 }
+
+                NativeMpv.mpv_request_log_messages(mpv, NativeMpv.Utf8("error"));
 
                 double initVol = currentVolume * 100.0;
                 NativeMpv.mpv_set_property(mpv, NativeMpv.Utf8("volume"), NativeMpv.MPV_FORMAT_DOUBLE, ref initVol);
@@ -325,11 +334,27 @@ namespace AuraWinAudio
                     running = false;
                     break;
 
+                case NativeMpv.MPV_EVENT_LOG_MESSAGE:
+                    if (ev.data != IntPtr.Zero)
+                    {
+                        NativeMpv.MpvEventLogMessage lm = (NativeMpv.MpvEventLogMessage)Marshal.PtrToStructure(
+                            ev.data,
+                            typeof(NativeMpv.MpvEventLogMessage)
+                        );
+                        string txt = NativeMpv.PtrToUtf8(lm.text).Trim();
+                        if (!string.IsNullOrEmpty(txt))
+                        {
+                            lastMpvErrorLog = txt;
+                        }
+                    }
+                    break;
+
                 case NativeMpv.MPV_EVENT_START_FILE:
                     activeFileGen = pendingPlayGen;
                     hasActiveFile = true;
                     startedSent = false;
                     endedSent = false;
+                    lastMpvErrorLog = "";
                     break;
 
                 case NativeMpv.MPV_EVENT_FILE_LOADED:
@@ -386,6 +411,10 @@ namespace AuraWinAudio
                             string errMsg = endData.error < 0
                                 ? NativeMpv.PtrToUtf8(NativeMpv.mpv_error_string(endData.error))
                                 : "playback_failed";
+                            if (!string.IsNullOrEmpty(lastMpvErrorLog))
+                            {
+                                errMsg = errMsg + ": " + lastMpvErrorLog;
+                            }
                             Emit("ERR|" + activeFileGen.ToString(CultureInfo.InvariantCulture) + "|" + SanitizeErr(errMsg));
                         }
                     }

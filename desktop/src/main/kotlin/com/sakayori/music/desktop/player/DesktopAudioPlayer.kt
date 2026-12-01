@@ -384,6 +384,7 @@ class DesktopAudioPlayer(
         daemonProcess = null
         daemonReaderJob?.cancel()
         daemonStderrJob?.cancel()
+        LocalStreamProxy.shutdown()
     }
 
     private fun playSongAtCurrentIndex(isRetry: Boolean = false) {
@@ -448,7 +449,13 @@ class DesktopAudioPlayer(
                 val safeTitle = song.title.replace("|", " ").replace("\n", " ")
                 val safeArtist = song.artist.replace("|", " ").replace("\n", " ")
                 val safeAlbum = song.album.replace("|", " ").replace("\n", " ")
-                sendDaemonCommand("PLAY|$gen|${stream.url}|${stream.userAgent}|$safeTitle|$safeArtist|$safeAlbum")
+                val isWin = System.getProperty("os.name").orEmpty().lowercase().contains("win")
+                val targetUrl = if (isWin) {
+                    LocalStreamProxy.register(gen, stream.url, stream.userAgent, stream.mimeType) ?: stream.url
+                } else {
+                    stream.url
+                }
+                sendDaemonCommand("PLAY|$gen|$targetUrl|${stream.userAgent}|$safeTitle|$safeArtist|$safeAlbum")
             }.onFailure { err ->
                 failTrackPlayback(gen, song.id, err.message ?: "Unable to stream track")
             }

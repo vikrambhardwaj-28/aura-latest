@@ -29,7 +29,7 @@ val auraDesktopVersion: String = (project.findProperty("auraVersion") as? String
     ?.trim()
     ?.removePrefix("v")
     ?.ifEmpty { null }
-    ?: "1.0.1"
+    ?: "1.0.2"
 
 val generateVersionResource = tasks.register("generateVersionResource") {
     val outDir = layout.buildDirectory.dir("generated-version-res")
