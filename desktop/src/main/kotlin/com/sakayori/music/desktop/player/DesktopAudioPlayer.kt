@@ -102,9 +102,13 @@ class DesktopAudioPlayer(
     private var daemonProcess: Process? = null
     private var daemonWriter: BufferedWriter? = null
     private var daemonReaderJob: Job? = null
+    private var daemonStderrJob: Job? = null
+    private var daemonStartError: String? = null
+    private var lastStderrLine: String? = null
     private var authoritativeDurationSeconds: Int = 0
     private var endTriggeredForTrack: Boolean = false
     private var currentTrackGen: Int = 0
+    private var retryCountForCurrentTrack: Int = 0
     private var desiredPlaying: Boolean = false
     private var ignorePosUntilMs: Long = 0L
     private var ignorePlayStateUntilMs: Long = 0L
@@ -379,12 +383,14 @@ class DesktopAudioPlayer(
         daemonProcess?.destroyForcibly()
         daemonProcess = null
         daemonReaderJob?.cancel()
+        daemonStderrJob?.cancel()
     }
 
-    private fun playSongAtCurrentIndex() {
+    private fun playSongAtCurrentIndex(isRetry: Boolean = false) {
         val song = queue.getOrNull(queueIndex) ?: return
         currentTrackGen++
         val gen = currentTrackGen
+        retryCountForCurrentTrack = if (isRetry) retryCountForCurrentTrack + 1 else 0
         currentSong = song
         currentPositionSeconds = 0
         authoritativeDurationSeconds = song.durationSeconds
@@ -409,13 +415,18 @@ class DesktopAudioPlayer(
         playJob = scope.launch {
             val offlineFile = libraryStore.getDownloadedFile(song.id)
             if (offlineFile != null) {
-                ensureDaemonStarted()
+                if (!ensureDaemonStarted()) {
+                    failTrackPlayback(gen, song.id, daemonStartError ?: "Audio engine unavailable")
+                    return@launch
+                }
                 if (gen != currentTrackGen) return@launch
                 sendDaemonCommand("VOL|${if (isMuted) 0f else volume}")
                 val safeTitle = song.title.replace("|", " ").replace("\n", " ")
                 val safeArtist = song.artist.replace("|", " ").replace("\n", " ")
                 val safeAlbum = song.album.replace("|", " ").replace("\n", " ")
-                sendDaemonCommand("PLAY|$gen|${offlineFile.toURI()}||$safeTitle|$safeArtist|$safeAlbum")
+                val isWin = System.getProperty("os.name").orEmpty().lowercase().contains("win")
+                val localUriOrPath = if (isWin) offlineFile.absolutePath else offlineFile.toURI().toString()
+                sendDaemonCommand("PLAY|$gen|$localUriOrPath||$safeTitle|$safeArtist|$safeAlbum")
                 return@launch
             }
 
@@ -429,20 +440,27 @@ class DesktopAudioPlayer(
                     authoritativeDurationSeconds = stream.durationSeconds
                     currentDurationSeconds = stream.durationSeconds
                 }
-                ensureDaemonStarted()
+                if (!ensureDaemonStarted()) {
+                    failTrackPlayback(gen, song.id, daemonStartError ?: "Audio engine unavailable")
+                    return@onSuccess
+                }
                 sendDaemonCommand("VOL|${if (isMuted) 0f else volume}")
                 val safeTitle = song.title.replace("|", " ").replace("\n", " ")
                 val safeArtist = song.artist.replace("|", " ").replace("\n", " ")
                 val safeAlbum = song.album.replace("|", " ").replace("\n", " ")
                 sendDaemonCommand("PLAY|$gen|${stream.url}|${stream.userAgent}|$safeTitle|$safeArtist|$safeAlbum")
             }.onFailure { err ->
-                if (currentSong?.id == song.id && gen == currentTrackGen) {
-                    desiredPlaying = false
-                    isBuffering = false
-                    isPlaying = false
-                    playbackError = err.message ?: "Unable to stream track"
-                }
+                failTrackPlayback(gen, song.id, err.message ?: "Unable to stream track")
             }
+        }
+    }
+
+    private fun failTrackPlayback(gen: Int, songId: String, message: String) {
+        if (currentSong?.id == songId && gen == currentTrackGen) {
+            desiredPlaying = false
+            isBuffering = false
+            isPlaying = false
+            playbackError = message
         }
     }
 
@@ -562,28 +580,62 @@ class DesktopAudioPlayer(
         return if (synced.isNotEmpty()) synced.sortedBy { it.timestampMs } else plain
     }
 
-    private fun ensureDaemonStarted() {
-        if (daemonProcess?.isAlive == true && daemonWriter != null) return
-        val cmd = resolveAudioDaemonCommand() ?: return
-        runCatching {
+    private fun ensureDaemonStarted(): Boolean {
+        if (daemonProcess?.isAlive == true && daemonWriter != null) return true
+        val cmd = resolveAudioDaemonCommand()
+        if (cmd == null) {
+            daemonStartError = "Audio engine binary not found"
+            return false
+        }
+        return runCatching {
             val proc = ProcessBuilder(cmd)
                 .redirectErrorStream(false)
                 .start()
             daemonProcess = proc
-            daemonWriter = BufferedWriter(OutputStreamWriter(proc.outputStream))
+            daemonWriter = BufferedWriter(OutputStreamWriter(proc.outputStream, Charsets.UTF_8))
+            daemonStartError = null
+            lastStderrLine = null
             val prefs = libraryStore.preferences
             pushEqualizerToDaemon(prefs.eqEnabled, prefs.eqBandsDb)
             if (kotlin.math.abs(prefs.playbackSpeed - 1.0f) > 0.01f) {
                 sendDaemonCommand("RATE|${prefs.playbackSpeed}")
             }
+            daemonStderrJob?.cancel()
+            daemonStderrJob = scope.launch(Dispatchers.IO) {
+                runCatching {
+                    val errReader = BufferedReader(InputStreamReader(proc.errorStream, Charsets.UTF_8))
+                    while (true) {
+                        val errLine = errReader.readLine() ?: break
+                        if (errLine.isNotBlank()) lastStderrLine = errLine
+                    }
+                }
+            }
             daemonReaderJob?.cancel()
             daemonReaderJob = scope.launch(Dispatchers.IO) {
-                val reader = BufferedReader(InputStreamReader(proc.inputStream))
+                val reader = BufferedReader(InputStreamReader(proc.inputStream, Charsets.UTF_8))
                 while (true) {
                     val line = reader.readLine() ?: break
                     handleDaemonEvent(line)
                 }
+                val exitCode = runCatching { proc.waitFor() }.getOrNull()
+                withContext(Dispatchers.Main) {
+                    if (daemonProcess === proc) {
+                        daemonWriter = null
+                        daemonProcess = null
+                        if (desiredPlaying && playbackError == null) {
+                            playbackError = lastStderrLine?.let { "Audio engine exited: $it" }
+                                ?: "Audio engine exited (code ${exitCode ?: -1})"
+                            isPlaying = false
+                            isBuffering = false
+                            desiredPlaying = false
+                        }
+                    }
+                }
             }
+            true
+        }.getOrElse { err ->
+            daemonStartError = err.message ?: "Failed to launch audio engine"
+            false
         }
     }
 
@@ -608,15 +660,22 @@ class DesktopAudioPlayer(
                 line.startsWith("ERR|") -> {
                     val parts = line.split("|", limit = 3)
                     val maybeGen = parts.getOrNull(1)?.toIntOrNull()
+                    val errMsg = parts.getOrNull(2) ?: line.removePrefix("ERR|")
                     if (maybeGen != null) {
                         if (maybeGen != currentTrackGen) return@launch
+                        val active = currentSong
+                        if (active != null && retryCountForCurrentTrack < 1 && libraryStore.getDownloadedFile(active.id) == null) {
+                            StreamResolver.invalidate(active.id)
+                            playSongAtCurrentIndex(isRetry = true)
+                            return@launch
+                        }
                         isBuffering = false
                         isPlaying = false
                         desiredPlaying = false
-                        playbackError = parts.getOrNull(2) ?: "stream_error"
+                        playbackError = errMsg
                     } else {
                         isBuffering = false
-                        playbackError = line.removePrefix("ERR|")
+                        playbackError = errMsg
                     }
                 }
                 line == "CMD|PLAY" -> resume()
@@ -688,6 +747,44 @@ class DesktopAudioPlayer(
         val targetDir = File(System.getProperty("user.home"), ".aura-music/bin").apply { mkdirs() }
 
         if (os.contains("win")) {
+            // 1. Prefer bundled native C# + libmpv engine in Compose app resources directory
+            val appResDir = System.getProperty("compose.application.resources.dir")?.let(::File)
+            val jarParentDir = runCatching {
+                File(DesktopAudioPlayer::class.java.protectionDomain.codeSource.location.toURI()).parentFile
+            }.getOrNull()
+            val bundledExeCandidates = listOfNotNull(
+                appResDir?.let { File(it, "aura-win-audio.exe") },
+                jarParentDir?.let { File(it, "resources/aura-win-audio.exe") },
+                jarParentDir?.parentFile?.let { File(it, "app/resources/aura-win-audio.exe") },
+                File("desktop/resources-bundle/windows/aura-win-audio.exe"),
+                File("desktop/windows/aura-win-audio.exe"),
+            )
+            bundledExeCandidates.firstOrNull { it.isFile }?.let { exe ->
+                return listOf(exe.absolutePath)
+            }
+
+            // 2. Check classpath resources for aura-win-audio.exe + libmpv-2.dll
+            val exeStream = javaClass.getResourceAsStream("/windows/aura-win-audio.exe")
+            val dllStream = javaClass.getResourceAsStream("/windows/libmpv-2.dll")
+            if (exeStream != null) {
+                val exeTarget = File(targetDir, "aura-win-audio.exe")
+                val exeBytes = exeStream.use { it.readBytes() }
+                val existingExe = if (exeTarget.exists()) runCatching { exeTarget.readBytes() }.getOrNull() else null
+                if (existingExe == null || !existingExe.contentEquals(exeBytes)) {
+                    exeTarget.writeBytes(exeBytes)
+                }
+                if (dllStream != null) {
+                    val dllTarget = File(targetDir, "libmpv-2.dll")
+                    val dllBytes = dllStream.use { it.readBytes() }
+                    val existingDll = if (dllTarget.exists()) runCatching { dllTarget.readBytes() }.getOrNull() else null
+                    if (existingDll == null || !existingDll.contentEquals(dllBytes)) {
+                        dllTarget.writeBytes(dllBytes)
+                    }
+                }
+                return listOf(exeTarget.absolutePath)
+            }
+
+            // 3. Fallback PowerShell WPF engine (development / source run without compiled exe)
             val scriptFile = File(targetDir, "aura_win_audio.ps1")
             val stream = javaClass.getResourceAsStream("/windows/aura_win_audio.ps1")
             if (stream != null) {
@@ -706,6 +803,8 @@ class DesktopAudioPlayer(
                 "-NoProfile",
                 "-NonInteractive",
                 "-STA",
+                "-WindowStyle",
+                "Hidden",
                 "-ExecutionPolicy",
                 "Bypass",
                 "-File",

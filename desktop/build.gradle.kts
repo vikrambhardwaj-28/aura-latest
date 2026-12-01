@@ -54,6 +54,7 @@ compose.desktop {
             description = "Aura Music - Dynamic Black Liquid Glass for Desktop"
             copyright = "© 2026 Vikram Bhardwaj • Aura Music"
             vendor = "Vikram Bhardwaj"
+            appResourcesRootDir.set(project.file("resources-bundle"))
 
             macOS {
                 bundleID = "com.vikrambhardwaj.auramusic"

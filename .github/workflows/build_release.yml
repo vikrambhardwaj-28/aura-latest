@@ -41,34 +41,155 @@ jobs:
             echo "C:\Program Files (x86)\WiX Toolset v3.11\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           }
 
+      - name: Build Native Windows Audio Engine (C# + libmpv-2.dll)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force -Path "desktop\resources-bundle\windows" | Out-Null
+
+          $fallbackUrl = "https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261111/mpv-dev-x86_64-20261111-git-bcde6b93cc.7z"
+          $dlUrl = $fallbackUrl
+          try {
+            $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases/latest" -Headers @{ "User-Agent" = "AuraMusic-CI" } -TimeoutSec 15
+            $asset = $rel.assets | Where-Object { $_.name -match '^mpv-dev-x86_64-[0-9]{8}-git-' -and $_.name -notmatch 'v3' } | Select-Object -First 1
+            if ($asset -and $asset.browser_download_url) {
+              $dlUrl = $asset.browser_download_url
+            }
+          } catch {
+            Write-Warning "Using fallback mpv-dev URL: $fallbackUrl"
+          }
+
+          Write-Host "Downloading libmpv from: $dlUrl"
+          curl.exe -sSL --retry 3 -o mpv-dev.7z $dlUrl
+          7z x mpv-dev.7z -ompv-dev -y | Out-Null
+
+          $dll = Get-ChildItem -Path mpv-dev -Filter "libmpv-2.dll" -Recurse | Select-Object -First 1
+          if (-not $dll) {
+            throw "libmpv-2.dll not found in extracted mpv-dev archive"
+          }
+          Copy-Item $dll.FullName "desktop\resources-bundle\windows\libmpv-2.dll" -Force
+
+          $csc = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          if (-not (Test-Path $csc)) {
+            $csc = (Get-Command csc.exe).Source
+          }
+          Write-Host "Compiling aura-win-audio.exe using $csc"
+          & $csc /nologo /optimize+ /platform:x64 /target:winexe /out:desktop\resources-bundle\windows\aura-win-audio.exe desktop\windows\aura_win_audio.cs
+          if ($LASTEXITCODE -ne 0) {
+            throw "csc.exe failed with exit code $LASTEXITCODE"
+          }
+
+          Get-ChildItem "desktop\resources-bundle\windows"
+
+      - name: Smoke Test Windows Audio Daemon (libmpv playback & seek/EQ/speed)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          # Generate a valid 15-second 44.1kHz stereo WAV test tone locally so test works regardless of datacenter IP limits
+          $wavPath = (Join-Path $PWD "test_tone.wav")
+          $sr = 44100; $secs = 15; $samples = $sr * $secs
+          $fs = [System.IO.File]::Create($wavPath)
+          $bw = New-Object System.IO.BinaryWriter($fs)
+          $dataBytes = $samples * 4
+          $bw.Write([System.Text.Encoding]::ASCII.GetBytes("RIFF"))
+          $bw.Write([int](36 + $dataBytes))
+          $bw.Write([System.Text.Encoding]::ASCII.GetBytes("WAVE"))
+          $bw.Write([System.Text.Encoding]::ASCII.GetBytes("fmt "))
+          $bw.Write([int]16); $bw.Write([short]1); $bw.Write([short]2)
+          $bw.Write([int]$sr); $bw.Write([int]($sr * 4)); $bw.Write([short]4); $bw.Write([short]16)
+          $bw.Write([System.Text.Encoding]::ASCII.GetBytes("data"))
+          $bw.Write([int]$dataBytes)
+          $chunk = New-Object byte[] 4096
+          for ($w = 0; $w -lt $dataBytes; $w += 4096) {
+            $len = [Math]::Min(4096, $dataBytes - $w)
+            $bw.Write($chunk, 0, $len)
+          }
+          $bw.Close(); $fs.Close()
+
+          $exePath = (Resolve-Path "desktop\resources-bundle\windows\aura-win-audio.exe").Path
+          $psi = New-Object System.Diagnostics.ProcessStartInfo
+          $psi.FileName = $exePath
+          $psi.UseShellExecute = $false
+          $psi.RedirectStandardInput = $true
+          $psi.RedirectStandardOutput = $true
+          $psi.RedirectStandardError = $true
+          $psi.CreateNoWindow = $true
+          $psi.EnvironmentVariables["AURA_WIN_AO"] = "null"
+
+          $proc = [System.Diagnostics.Process]::Start($psi)
+          $proc.StandardInput.WriteLine("VOL|0.85")
+          $proc.StandardInput.WriteLine("EQ|1|3.0|1.5|0.0|-1.5|2.0")
+          $proc.StandardInput.WriteLine("RATE|1.0")
+          $proc.StandardInput.WriteLine("PLAY|7|$wavPath||Test Track|Test Artist|Test Album")
+          $proc.StandardInput.Flush()
+
+          $started = $false
+          $posAfterSeek = -1.0
+          $sentSeek = $false
+          $deadline = [DateTime]::UtcNow.AddSeconds(15)
+
+          while ([DateTime]::UtcNow -lt $deadline) {
+            $line = $proc.StandardOutput.ReadLine()
+            if ($null -eq $line) { break }
+            Write-Host "DAEMON: $line"
+            if ($line -eq "STARTED|7") {
+              $started = $true
+              $proc.StandardInput.WriteLine("SEEK|8")
+              $proc.StandardInput.Flush()
+              $sentSeek = $true
+            } elseif ($sentSeek -and $line.StartsWith("POS|7|")) {
+              $p = $line.Split('|')
+              $val = 0.0
+              if ([double]::TryParse($p[2], [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$val)) {
+                if ($val -ge 7.5) {
+                  $posAfterSeek = $val
+                  $proc.StandardInput.WriteLine("PAUSE")
+                  $proc.StandardInput.WriteLine("RESUME")
+                  $proc.StandardInput.WriteLine("QUIT")
+                  $proc.StandardInput.Flush()
+                  break
+                }
+              }
+            } elseif ($line.StartsWith("ERR|")) {
+              throw "Daemon reported playback error: $line"
+            }
+          }
+
+          $proc.WaitForExit(3000) | Out-Null
+          if (-not $proc.HasExited) { $proc.Kill() }
+          Remove-Item $wavPath -Force -ErrorAction SilentlyContinue
+
+          if (-not $started) { throw "Audio daemon never emitted STARTED|7" }
+          if ($posAfterSeek -lt 7.5) { throw "Audio daemon seek check failed (pos=$posAfterSeek)" }
+          Write-Host "Windows audio daemon smoke test PASSED (posAfterSeek=$posAfterSeek)"
+
       - name: Build Windows Executable & Distributable
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           .\gradlew.bat :desktop:packageExe :desktop:packageMsi :desktop:createDistributable --console=plain
           New-Item -ItemType Directory -Force -Path release-windows | Out-Null
-          
-          # 1. Real Installer EXE from exe directory (NOT the launcher stub in app/)
-          $realExe = Get-ChildItem -Path "desktop\build\compose\binaries\main\exe" -Filter "*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
-          if ($realExe) {
-            Copy-Item $realExe.FullName "release-windows\Aura-Music-Windows-x64.exe"
-            Write-Host "Found Real EXE Installer: $($realExe.FullName) ($($realExe.Length) bytes)"
-          } else {
-            Write-Warning "No EXE found in desktop\build\compose\binaries\main\exe"
-          }
 
-          # 2. Windows MSI Installer
-          $realMsi = Get-ChildItem -Path "desktop\build\compose\binaries\main\msi" -Filter "*.msi" -ErrorAction SilentlyContinue | Select-Object -First 1
-          if ($realMsi) {
-            Copy-Item $realMsi.FullName "release-windows\Aura-Music-Windows-x64.msi"
-            Write-Host "Found Real MSI Installer: $($realMsi.FullName) ($($realMsi.Length) bytes)"
+          # Verify bundled native audio engine inside packaged app image
+          $resAudio = Get-ChildItem -Path "desktop\build\compose\binaries\main\app" -Filter "aura-win-audio.exe" -Recurse | Select-Object -First 1
+          $resDll = Get-ChildItem -Path "desktop\build\compose\binaries\main\app" -Filter "libmpv-2.dll" -Recurse | Select-Object -First 1
+          if (-not $resAudio -or -not $resDll) {
+            throw "Native Windows audio files missing from packaged app image! audio=$resAudio dll=$resDll"
           }
+          Write-Host "Verified bundled audio engine: $($resAudio.FullName) + $($resDll.FullName)"
 
-          # 3. Portable ZIP (contains app/ + runtime/ + Aura Music.exe)
-          $appDir = Get-ChildItem -Path "desktop\build\compose\binaries\main\app" -ErrorAction SilentlyContinue | Select-Object -First 1
-          if ($appDir) {
-            Compress-Archive -Path "$($appDir.FullName)\*" -DestinationPath "release-windows\Aura-Music-Windows-Portable-x64.zip" -Force
-            Write-Host "Created Portable ZIP from: $($appDir.FullName)"
-          }
+          $realExe = Get-ChildItem -Path "desktop\build\compose\binaries\main\exe" -Filter "*.exe" | Select-Object -First 1
+          Copy-Item $realExe.FullName "release-windows\Aura-Music-Windows-x64.exe" -Force
+          Write-Host "Packaged EXE Installer: release-windows\Aura-Music-Windows-x64.exe ($((Get-Item release-windows\Aura-Music-Windows-x64.exe).Length) bytes)"
+
+          $realMsi = Get-ChildItem -Path "desktop\build\compose\binaries\main\msi" -Filter "*.msi" | Select-Object -First 1
+          Copy-Item $realMsi.FullName "release-windows\Aura-Music-Windows-x64.msi" -Force
+          Write-Host "Packaged MSI Installer: release-windows\Aura-Music-Windows-x64.msi ($((Get-Item release-windows\Aura-Music-Windows-x64.msi).Length) bytes)"
+
+          $appDir = Get-ChildItem -Path "desktop\build\compose\binaries\main\app" | Select-Object -First 1
+          Compress-Archive -Path "$($appDir.FullName)\*" -DestinationPath "release-windows\Aura-Music-Windows-Portable-x64.zip" -Force
+          Write-Host "Packaged Portable ZIP: release-windows\Aura-Music-Windows-Portable-x64.zip ($((Get-Item release-windows\Aura-Music-Windows-Portable-x64.zip).Length) bytes)"
 
       - name: Upload Windows Release Assets
         uses: actions/upload-artifact@v4

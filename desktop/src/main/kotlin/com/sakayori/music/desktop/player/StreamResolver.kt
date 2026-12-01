@@ -47,7 +47,9 @@ object StreamResolver {
 
     private val clientPriority = listOf(
         YouTubeClient.ANDROID_VR_1_65_10,
+        YouTubeClient.VISIONOS,
         YouTubeClient.ANDROID_VR_NO_AUTH,
+        YouTubeClient.ANDROID_VR_1_43_32,
         YouTubeClient.IOS,
         YouTubeClient.MOBILE,
         YouTubeClient.TVHTML5_SIMPLY_EMBEDDED_PLAYER,
@@ -55,6 +57,10 @@ object StreamResolver {
 
     fun clearCache() {
         streamCache.clear()
+    }
+
+    fun invalidate(videoId: String) {
+        streamCache.remove(videoId)
     }
 
     suspend fun resolve(videoId: String, highQuality: Boolean = true): Result<ResolvedStream> =
