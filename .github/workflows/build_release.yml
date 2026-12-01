@@ -157,11 +157,12 @@ jobs:
           }
 
           $proc.WaitForExit(3000) | Out-Null
+          $errText = $proc.StandardError.ReadToEnd()
           if (-not $proc.HasExited) { $proc.Kill() }
           Remove-Item $wavPath -Force -ErrorAction SilentlyContinue
 
-          if (-not $started) { throw "Audio daemon never emitted STARTED|7" }
-          if ($posAfterSeek -lt 7.5) { throw "Audio daemon seek check failed (pos=$posAfterSeek)" }
+          if (-not $started) { throw "Audio daemon never emitted STARTED|7 (exitCode=$($proc.ExitCode), stderr=$errText)" }
+          if ($posAfterSeek -lt 7.5) { throw "Audio daemon seek check failed (pos=$posAfterSeek, stderr=$errText)" }
           Write-Host "Windows audio daemon smoke test PASSED (posAfterSeek=$posAfterSeek)"
 
       - name: Build Windows Executable & Distributable

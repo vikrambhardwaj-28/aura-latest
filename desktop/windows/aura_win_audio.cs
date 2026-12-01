@@ -162,9 +162,13 @@ namespace AuraWinAudio
         private static int Main(string[] args)
         {
             UTF8Encoding utf8NoBom = new UTF8Encoding(false);
-            Console.InputEncoding = utf8NoBom;
-            Console.OutputEncoding = utf8NoBom;
             stdoutWriter = new StreamWriter(Console.OpenStandardOutput(), utf8NoBom) { AutoFlush = true };
+            try
+            {
+                Console.InputEncoding = utf8NoBom;
+                Console.OutputEncoding = utf8NoBom;
+            }
+            catch { }
 
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
             if (!string.IsNullOrEmpty(baseDir))
