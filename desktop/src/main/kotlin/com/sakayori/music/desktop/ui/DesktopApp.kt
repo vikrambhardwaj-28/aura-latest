@@ -26,6 +26,7 @@ import com.sakayori.music.desktop.data.DesktopLibraryStore
 import com.sakayori.music.desktop.model.DetailDestination
 import com.sakayori.music.desktop.network.ArtworkPalette
 import com.sakayori.music.desktop.network.AuraImageCache
+import com.sakayori.music.desktop.network.DesktopUpdater
 import com.sakayori.music.desktop.player.DesktopAudioPlayer
 import com.sakayori.music.desktop.viewmodel.DesktopMusicController
 
@@ -33,6 +34,7 @@ import com.sakayori.music.desktop.viewmodel.DesktopMusicController
 fun DesktopApp(
     searchFocusRequester: FocusRequester = remember { FocusRequester() },
     onPlayerReady: (DesktopAudioPlayer) -> Unit = {},
+    onExitApp: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val libraryStore = remember { DesktopLibraryStore(scope) }
@@ -41,6 +43,10 @@ fun DesktopApp(
 
     LaunchedEffect(player) {
         onPlayerReady(player)
+    }
+
+    LaunchedEffect(Unit) {
+        DesktopUpdater.checkForUpdates(scope, manual = false)
     }
 
     DisposableEffect(Unit) {
@@ -236,6 +242,13 @@ fun DesktopApp(
                         controller.isSettingsOpen = false
                         controller.isSleepTimerOpen = true
                     },
+                    onStartUpdate = {
+                        DesktopUpdater.startDownloadAndInstall(
+                            scope = scope,
+                            onPrepareExit = { player.shutdown() },
+                            onExitApp = onExitApp,
+                        )
+                    },
                     onDismiss = { controller.isSettingsOpen = false },
                 )
             }
@@ -279,6 +292,19 @@ fun DesktopApp(
                     onDismiss = {
                         createPlaylistDialogOpen = false
                         controller.createPlaylistForSong = null
+                    },
+                )
+            }
+
+            if (!showSplash) {
+                UpdateBannerOverlay(
+                    accentColor = dynamicAccent,
+                    onUpdateNow = {
+                        DesktopUpdater.startDownloadAndInstall(
+                            scope = scope,
+                            onPrepareExit = { player.shutdown() },
+                            onExitApp = onExitApp,
+                        )
                     },
                 )
             }

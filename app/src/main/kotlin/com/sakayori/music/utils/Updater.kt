@@ -39,7 +39,7 @@ object Updater {
     private var cachedAllReleases: List<ReleaseInfo> = emptyList()
     
     private const val CHECK_INTERVAL_MILLIS = 2 * 60 * 60 * 1000L // 2 hours
-    private const val GITHUB_API_BASE = "https://api.github.com/repos/vikrambhardwaj-28/aura-yt"
+    private const val GITHUB_API_BASE = "https://api.github.com/repos/vikrambhardwaj-28/aura-latest"
 
 
     /**
@@ -97,6 +97,7 @@ object Updater {
             
             // Parse architecture and variant from filename
             val (arch, variant) = when {
+                name == "Aura-Music-Android.apk" -> "universal" to "foss"
                 name == "AuraMusic.apk" -> "universal" to "foss"
                 name == "AuraMusic-with-Google-Cast.apk" -> "universal" to "gms"
                 name.startsWith("app-") && name.endsWith("-release.apk") -> {

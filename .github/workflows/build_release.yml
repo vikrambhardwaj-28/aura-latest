@@ -41,6 +41,20 @@ jobs:
             echo "C:\Program Files (x86)\WiX Toolset v3.11\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           }
 
+      - name: Determine Release Tag & Version
+        id: meta
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF -like "refs/tags/v*") {
+            $tag = $env:GITHUB_REF_NAME
+          } else {
+            $tag = "v1.0.1"
+          }
+          $ver = $tag.TrimStart('v')
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          Write-Host "Building Aura Music tag=$tag version=$ver"
+
       - name: Build Native Windows Audio Engine (C# + libmpv-2.dll)
         shell: pwsh
         run: |
@@ -73,8 +87,8 @@ jobs:
           if (-not (Test-Path $csc)) {
             $csc = (Get-Command csc.exe).Source
           }
-          Write-Host "Compiling aura-win-audio.exe using $csc"
-          & $csc /nologo /optimize+ /platform:x64 /target:winexe /out:desktop\resources-bundle\windows\aura-win-audio.exe desktop\windows\aura_win_audio.cs
+          Write-Host "Compiling aura-win-audio.exe with metadata & icon using $csc"
+          & $csc /nologo /optimize+ /platform:x64 /target:winexe /win32icon:desktop\windows\AppIcon.ico /out:desktop\resources-bundle\windows\aura-win-audio.exe desktop\windows\aura_win_audio.cs
           if ($LASTEXITCODE -ne 0) {
             throw "csc.exe failed with exit code $LASTEXITCODE"
           }
@@ -86,7 +100,6 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
 
-          # Generate a valid 15-second 44.1kHz stereo WAV test tone locally so test works regardless of datacenter IP limits
           $wavPath = (Join-Path $PWD "test_tone.wav")
           $sr = 44100; $secs = 15; $samples = $sr * $secs
           $fs = [System.IO.File]::Create($wavPath)
@@ -169,10 +182,10 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          .\gradlew.bat :desktop:packageExe :desktop:packageMsi :desktop:createDistributable --console=plain
+          $ver = "${{ steps.meta.outputs.version }}"
+          .\gradlew.bat :desktop:packageExe :desktop:packageMsi :desktop:createDistributable "-PauraVersion=$ver" --console=plain
           New-Item -ItemType Directory -Force -Path release-windows | Out-Null
 
-          # Verify bundled native audio engine inside packaged app image
           $resAudio = Get-ChildItem -Path "desktop\build\compose\binaries\main\app" -Filter "aura-win-audio.exe" -Recurse | Select-Object -First 1
           $resDll = Get-ChildItem -Path "desktop\build\compose\binaries\main\app" -Filter "libmpv-2.dll" -Recurse | Select-Object -First 1
           if (-not $resAudio -or -not $resDll) {
@@ -182,15 +195,31 @@ jobs:
 
           $realExe = Get-ChildItem -Path "desktop\build\compose\binaries\main\exe" -Filter "*.exe" | Select-Object -First 1
           Copy-Item $realExe.FullName "release-windows\Aura-Music-Windows-x64.exe" -Force
-          Write-Host "Packaged EXE Installer: release-windows\Aura-Music-Windows-x64.exe ($((Get-Item release-windows\Aura-Music-Windows-x64.exe).Length) bytes)"
 
           $realMsi = Get-ChildItem -Path "desktop\build\compose\binaries\main\msi" -Filter "*.msi" | Select-Object -First 1
           Copy-Item $realMsi.FullName "release-windows\Aura-Music-Windows-x64.msi" -Force
-          Write-Host "Packaged MSI Installer: release-windows\Aura-Music-Windows-x64.msi ($((Get-Item release-windows\Aura-Music-Windows-x64.msi).Length) bytes)"
+
+          # Optional Authenticode Signing when WINDOWS_CERT_BASE64 + WINDOWS_CERT_PASSWORD secrets exist
+          if ($env:WINDOWS_CERT_BASE64 -and $env:WINDOWS_CERT_PASSWORD) {
+            Write-Host "Signing Windows installers with Authenticode certificate..."
+            $pfxPath = "cert.pfx"
+            [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:WINDOWS_CERT_BASE64))
+            $signtool = Get-ChildItem -Path "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+            if ($signtool) {
+              & $signtool.FullName sign /f $pfxPath /p $env:WINDOWS_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 "desktop\build\compose\binaries\main\app\Aura Music\Aura Music.exe" "release-windows\Aura-Music-Windows-x64.exe" "release-windows\Aura-Music-Windows-x64.msi"
+            }
+            Remove-Item $pfxPath -Force -ErrorAction SilentlyContinue
+          }
 
           $appDir = Get-ChildItem -Path "desktop\build\compose\binaries\main\app" | Select-Object -First 1
           Compress-Archive -Path "$($appDir.FullName)\*" -DestinationPath "release-windows\Aura-Music-Windows-Portable-x64.zip" -Force
-          Write-Host "Packaged Portable ZIP: release-windows\Aura-Music-Windows-Portable-x64.zip ($((Get-Item release-windows\Aura-Music-Windows-Portable-x64.zip).Length) bytes)"
+
+          Get-FileHash -Path "release-windows\Aura-Music-Windows-x64.exe", "release-windows\Aura-Music-Windows-x64.msi", "release-windows\Aura-Music-Windows-Portable-x64.zip" -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash.ToLower())  $([System.IO.Path]::GetFileName($_.Path))" } |
+            Out-File -FilePath "release-windows\SHA256SUMS-windows.txt" -Encoding utf8
+        env:
+          WINDOWS_CERT_BASE64: ${{ secrets.WINDOWS_CERT_BASE64 }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
 
       - name: Upload Windows Release Assets
         uses: actions/upload-artifact@v4
@@ -199,8 +228,9 @@ jobs:
           path: release-windows/*
           if-no-files-found: error
 
-      - name: Publish Windows Assets Directly to v1.0.0 Release
+      - name: Publish Windows Assets to Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0
+          tag_name: ${{ steps.meta.outputs.tag }}
+          make_latest: true
           files: release-windows/*

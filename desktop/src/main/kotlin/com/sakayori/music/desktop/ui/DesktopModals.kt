@@ -1,5 +1,10 @@
 package com.sakayori.music.desktop.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -8,6 +13,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -35,12 +41,16 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -48,6 +58,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,6 +83,8 @@ import com.sakayori.music.desktop.model.Song
 import com.sakayori.music.desktop.model.formatDuration
 import com.sakayori.music.desktop.network.AuraArtwork
 import com.sakayori.music.desktop.network.AuraImageCache
+import com.sakayori.music.desktop.network.DesktopUpdater
+import com.sakayori.music.desktop.network.UpdateState
 import com.sakayori.music.desktop.player.DesktopAudioPlayer
 import com.sakayori.music.desktop.player.StreamResolver
 import kotlin.math.abs
@@ -200,8 +213,10 @@ fun SettingsModal(
     accentColor: Color,
     onOpenEqualizer: () -> Unit,
     onOpenSleepTimer: () -> Unit,
+    onStartUpdate: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
+    val scope = rememberCoroutineScope()
     val prefs = libraryStore.preferences
     var cacheBytes by remember { mutableStateOf(AuraImageCache.diskSizeBytes()) }
     val scrollState = rememberScrollState()
@@ -395,14 +410,92 @@ fun SettingsModal(
                     )
                     .padding(14.dp),
             ) {
-                Column {
-                    val platformLabel = if (System.getProperty("os.name").orEmpty().lowercase().contains("win")) {
-                        "Windows x64"
-                    } else {
-                        "Apple Silicon macOS"
+                val updState = DesktopUpdater.state
+                val updRelease = DesktopUpdater.availableUpdate
+                val platformLabel = if (System.getProperty("os.name").orEmpty().lowercase().contains("win")) {
+                    "Windows x64"
+                } else {
+                    "Apple Silicon macOS"
+                }
+
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Aura Music v${DesktopUpdater.currentVersion} for $platformLabel",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            val sub = when {
+                                updState == UpdateState.CHECKING -> "Checking GitHub for updates..."
+                                updState == UpdateState.DOWNLOADING -> {
+                                    val pct = (DesktopUpdater.downloadProgress * 100f).toInt()
+                                    val dlMb = String.format("%.1f", DesktopUpdater.downloadedBytes / (1024.0 * 1024.0))
+                                    val totMb = String.format("%.1f", DesktopUpdater.totalBytes.coerceAtLeast(1L) / (1024.0 * 1024.0))
+                                    "Downloading update... $pct% ($dlMb / $totMb MB)"
+                                }
+                                updState == UpdateState.INSTALLING -> "Installing update & restarting..."
+                                updState == UpdateState.READY_TO_INSTALL -> "Installer opened — follow prompt to finish"
+                                updState == UpdateState.UP_TO_DATE -> "You're on the latest version"
+                                updState == UpdateState.ERROR -> DesktopUpdater.errorMessage ?: "Update check failed"
+                                updRelease != null -> "Update ready: v${updRelease.version} (${updRelease.assetName})"
+                                else -> "Crafted by Vikram Bhardwaj"
+                            }
+                            Text(
+                                text = sub,
+                                fontSize = 11.sp,
+                                color = if (updState == UpdateState.ERROR) Color(0xFFFF6E7A) else LiquidGlassTokens.TextSecondary,
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(10.dp))
+
+                        if (updRelease != null && updState != UpdateState.DOWNLOADING && updState != UpdateState.INSTALLING) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(accentColor)
+                                    .clickable {
+                                        onStartUpdate()
+                                        onDismiss()
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                            ) {
+                                Text("Update v${updRelease.version}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                            }
+                        } else if (updState == UpdateState.CHECKING || updState == UpdateState.DOWNLOADING || updState == UpdateState.INSTALLING) {
+                            CircularProgressIndicator(color = accentColor, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                        } else {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.10f))
+                                    .clickable { DesktopUpdater.checkForUpdates(scope, manual = true) }
+                                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                            ) {
+                                Icon(Icons.Rounded.Refresh, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                Text("Check Updates", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                            }
+                        }
                     }
-                    Text("Aura Music v1.0.0 for $platformLabel", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                    Text("Crafted by Vikram Bhardwaj", fontSize = 11.sp, color = LiquidGlassTokens.TextSecondary)
+
+                    if (updState == UpdateState.DOWNLOADING) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        LinearProgressIndicator(
+                            progress = { DesktopUpdater.downloadProgress },
+                            color = accentColor,
+                            trackColor = Color.White.copy(alpha = 0.12f),
+                            modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
+                        )
+                    }
                 }
             }
         }
@@ -1035,6 +1128,155 @@ fun AddToPlaylistModal(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(playlist.name, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Color.White)
                             Text("${playlist.songs.size} tracks", fontSize = 11.sp, color = LiquidGlassTokens.TextMuted)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun BoxScope.UpdateBannerOverlay(
+    accentColor: Color,
+    onUpdateNow: () -> Unit,
+) {
+    val updState = DesktopUpdater.state
+    val update = DesktopUpdater.availableUpdate
+    val visible = update != null && (
+        !DesktopUpdater.bannerDismissed ||
+            updState == UpdateState.DOWNLOADING ||
+            updState == UpdateState.INSTALLING ||
+            updState == UpdateState.READY_TO_INSTALL
+        )
+
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn() + slideInVertically { -it / 2 },
+        exit = fadeOut() + slideOutVertically { -it / 2 },
+        modifier = Modifier
+            .align(Alignment.TopEnd)
+            .padding(top = 68.dp, end = 20.dp),
+    ) {
+        if (update != null) {
+            Box(
+                modifier = Modifier
+                    .width(356.dp)
+                    .liquidGlass(
+                        shape = RoundedCornerShape(18.dp),
+                        tintAlpha = 0.84f,
+                        accentColor = accentColor,
+                        accentGlowAlpha = 0.30f,
+                    )
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(accentColor.copy(alpha = 0.22f)),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SystemUpdateAlt,
+                                contentDescription = "Update",
+                                tint = accentColor,
+                                modifier = Modifier.size(19.dp),
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = when (updState) {
+                                    UpdateState.DOWNLOADING -> "Downloading Update..."
+                                    UpdateState.INSTALLING -> "Installing Update..."
+                                    UpdateState.READY_TO_INSTALL -> "Update Ready!"
+                                    UpdateState.ERROR -> "Update Failed"
+                                    else -> "Update Available • v${update.version}"
+                                },
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = when (updState) {
+                                    UpdateState.DOWNLOADING -> {
+                                        val pct = (DesktopUpdater.downloadProgress * 100f).toInt()
+                                        val dlMb = String.format("%.1f", DesktopUpdater.downloadedBytes / (1024.0 * 1024.0))
+                                        val totMb = String.format("%.1f", DesktopUpdater.totalBytes.coerceAtLeast(1L) / (1024.0 * 1024.0))
+                                        "$pct% • $dlMb / $totMb MB"
+                                    }
+                                    UpdateState.INSTALLING -> "Launching installer & restarting..."
+                                    UpdateState.READY_TO_INSTALL -> "Installer launched — complete setup"
+                                    UpdateState.ERROR -> DesktopUpdater.errorMessage ?: "Tap Update to retry"
+                                    else -> "New Aura Music update ready to install"
+                                },
+                                fontSize = 11.sp,
+                                color = if (updState == UpdateState.ERROR) Color(0xFFFF6E7A) else LiquidGlassTokens.TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (updState != UpdateState.DOWNLOADING && updState != UpdateState.INSTALLING) {
+                            IconButton(
+                                onClick = { DesktopUpdater.dismissBanner() },
+                                modifier = Modifier.size(26.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Dismiss",
+                                    tint = LiquidGlassTokens.TextMuted,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    if (updState == UpdateState.DOWNLOADING) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        LinearProgressIndicator(
+                            progress = { DesktopUpdater.downloadProgress },
+                            color = accentColor,
+                            trackColor = Color.White.copy(alpha = 0.14f),
+                            modifier = Modifier.fillMaxWidth().height(5.dp).clip(CircleShape),
+                        )
+                    } else if (updState != UpdateState.INSTALLING) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.End,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.08f))
+                                    .clickable { DesktopUpdater.dismissBanner() }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                            ) {
+                                Text("Later", fontSize = 11.sp, color = LiquidGlassTokens.TextSecondary, fontWeight = FontWeight.Medium)
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(accentColor)
+                                    .clickable(onClick = onUpdateNow)
+                                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                            ) {
+                                Text(
+                                    text = if (updState == UpdateState.ERROR) "Retry Update" else "Update Now",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                )
+                            }
                         }
                     }
                 }

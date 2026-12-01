@@ -3,9 +3,18 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+
+[assembly: AssemblyTitle("Aura Music Audio Engine")]
+[assembly: AssemblyDescription("Native WASAPI / libmpv audio playback service for Aura Music Desktop")]
+[assembly: AssemblyCompany("Vikram Bhardwaj")]
+[assembly: AssemblyProduct("Aura Music")]
+[assembly: AssemblyCopyright("Copyright © 2026 Vikram Bhardwaj")]
+[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyFileVersion("1.0.0.0")]
 
 namespace AuraWinAudio
 {

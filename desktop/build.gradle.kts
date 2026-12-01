@@ -25,6 +25,24 @@ dependencies {
     }
 }
 
+val auraDesktopVersion: String = (project.findProperty("auraVersion") as? String)
+    ?.trim()
+    ?.removePrefix("v")
+    ?.ifEmpty { null }
+    ?: "1.0.1"
+
+val generateVersionResource = tasks.register("generateVersionResource") {
+    val outDir = layout.buildDirectory.dir("generated-version-res")
+    val ver = auraDesktopVersion
+    inputs.property("version", ver)
+    outputs.dir(outDir)
+    doLast {
+        val dir = outDir.get().asFile
+        dir.mkdirs()
+        dir.resolve("aura-version.txt").writeText(ver)
+    }
+}
+
 kotlin {
     jvmToolchain(21)
     sourceSets["main"].kotlin.srcDirs(
@@ -33,6 +51,7 @@ kotlin {
         "../lrclib/src/main/kotlin",
         "../kugou/src/main/kotlin",
     )
+    sourceSets["main"].resources.srcDir(generateVersionResource)
 }
 
 configurations.configureEach {
@@ -50,7 +69,7 @@ compose.desktop {
                 org.jetbrains.compose.desktop.application.dsl.TargetFormat.Msi,
             )
             packageName = "Aura Music"
-            packageVersion = "1.0.0"
+            packageVersion = auraDesktopVersion
             description = "Aura Music - Dynamic Black Liquid Glass for Desktop"
             copyright = "© 2026 Vikram Bhardwaj • Aura Music"
             vendor = "Vikram Bhardwaj"

@@ -89,6 +89,10 @@ fun main() {
             DesktopApp(
                 searchFocusRequester = searchFocusRequester,
                 onPlayerReady = { activePlayer = it },
+                onExitApp = {
+                    activePlayer?.shutdown()
+                    exitApplication()
+                },
             )
         }
     }
