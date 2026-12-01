@@ -10,9 +10,9 @@ Choose the download tailored for your device:
 
 | Platform | Format / Type | File Size | Direct Download Link | Description |
 | :--- | :--- | :--- | :--- | :--- |
-| 🪟 **Windows 10 / 11** | **Setup Installer (`.exe`)** | `105.7 MB` | [**Download Aura-Music-Windows-x64.exe**](https://github.com/vikrambhardwaj-28/aura-latest/releases/download/v1.0.0/Aura-Music-Windows-x64.exe) | Complete standalone installer (bundled JRE + Desktop shortcut) |
-| 🪟 **Windows 10 / 11** | **MSI Installer (`.msi`)** | `105.1 MB` | [**Download Aura-Music-Windows-x64.msi**](https://github.com/vikrambhardwaj-28/aura-latest/releases/download/v1.0.0/Aura-Music-Windows-x64.msi) | Windows standard MSI installation wizard |
-| 🪟 **Windows 10 / 11** | **Portable App (`.zip`)** | `104.5 MB` | [**Download Aura-Music-Windows-Portable-x64.zip**](https://github.com/vikrambhardwaj-28/aura-latest/releases/download/v1.0.0/Aura-Music-Windows-Portable-x64.zip) | Portable zip (extract anywhere & run without installing) |
+| 🪟 **Windows 10 / 11** | **Setup Installer (`.exe`)** | `150.9 MB` | [**Download Aura-Music-Windows-x64.exe**](https://github.com/vikrambhardwaj-28/aura-latest/releases/download/v1.0.0/Aura-Music-Windows-x64.exe) | Complete standalone installer (bundled JRE + native `libmpv` audio engine) |
+| 🪟 **Windows 10 / 11** | **MSI Installer (`.msi`)** | `150.2 MB` | [**Download Aura-Music-Windows-x64.msi**](https://github.com/vikrambhardwaj-28/aura-latest/releases/download/v1.0.0/Aura-Music-Windows-x64.msi) | Windows standard MSI installation wizard |
+| 🪟 **Windows 10 / 11** | **Portable App (`.zip`)** | `151.0 MB` | [**Download Aura-Music-Windows-Portable-x64.zip**](https://github.com/vikrambhardwaj-28/aura-latest/releases/download/v1.0.0/Aura-Music-Windows-Portable-x64.zip) | Portable zip (extract anywhere & run without installing) |
 | 📱 **Android** | **Android App (`.apk`)** | `50.5 MB` | [**Download Aura-Music-Android.apk**](https://github.com/vikrambhardwaj-28/aura-latest/releases/download/v1.0.0/Aura-Music-Android.apk) | Native Android App (Background Playback, Synced Lyrics) |
 | 🍏 **macOS** | **Disk Image (`.dmg`)** | `115.3 MB` | [**Download Aura-Music-macOS-AppleSilicon.dmg**](https://github.com/vikrambhardwaj-28/aura-latest/releases/download/v1.0.0/Aura-Music-macOS-AppleSilicon.dmg) | Native Apple Silicon M1/M2/M3/M4 DMG disk image |
 
