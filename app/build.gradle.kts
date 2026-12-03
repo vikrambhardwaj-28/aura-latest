@@ -109,15 +109,15 @@ android {
         applicationId = applicationIdOverride ?: baseApplicationId
         minSdk = 26
         targetSdk = 36
-        versionCode = 154
-        versionName = "2.1.8"
+        versionCode = 155
+        versionName = "2.1.9"
         val baseVersionName = requireNotNull(versionName)
         buildConfigField("String", "BASE_VERSION_NAME", "\"$baseVersionName\"")
         // Diagnostic-only markers; the default release constant lets R8 remove
         // every marker without changing composition, content or motion.
         buildConfigField("Boolean", "PLAYER_TRACE_ENABLED", playerTraceEnabled.toString())
         buildCommit?.let { versionName = "$baseVersionName+$it" }
-        resValue("string", "app_name", appNameOverride ?: "Aura Liquid")
+        resValue("string", "app_name", appNameOverride ?: "Aura Music")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
@@ -175,10 +175,26 @@ android {
             keyPassword = debugKeyPassword
         }
         create("release") {
-            storeFile = file("keystore/release.keystore")
-            storePassword = System.getenv("STORE_PASSWORD")
-            keyAlias = System.getenv("KEY_ALIAS")
-            keyPassword = System.getenv("KEY_PASSWORD")
+            val releaseKs = file("keystore/release.keystore")
+            val releasePw = System.getenv("STORE_PASSWORD")
+            val releaseAlias = System.getenv("KEY_ALIAS")
+            val releaseKeyPw = System.getenv("KEY_PASSWORD")
+            if (releaseKs.exists() && !releasePw.isNullOrBlank() && !releaseAlias.isNullOrBlank() && !releaseKeyPw.isNullOrBlank()) {
+                storeFile = releaseKs
+                storePassword = releasePw
+                keyAlias = releaseAlias
+                keyPassword = releaseKeyPw
+            } else if (persistentDebugKeystoreFile.exists()) {
+                storeFile = persistentDebugKeystoreFile
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            } else {
+                storeFile = file("${System.getProperty("user.home")}/.android/debug.keystore")
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
         }
         getByName("debug") {
             keyAlias = "androiddebugkey"

@@ -65,6 +65,7 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -222,6 +223,7 @@ import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import com.sakayori.music.ui.utils.appBarScrollBehavior
 import com.sakayori.music.ui.utils.resetHeightOffset
+import com.sakayori.music.utils.AndroidUpdateState
 import com.sakayori.music.utils.ReleaseInfo
 import com.sakayori.music.utils.SearchRoutes
 import com.sakayori.music.utils.SyncUtils
@@ -1824,6 +1826,117 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
+
+                    if (BuildConfig.UPDATER_AVAILABLE && !showSplash) {
+                        val updRelease = Updater.latestReleaseState
+                        val dlState = Updater.downloadState
+                        val showUpdateBanner =
+                            updRelease != null &&
+                                Updater.isReleaseNewer(updRelease) &&
+                                (!Updater.bannerDismissed || dlState == AndroidUpdateState.DOWNLOADING)
+
+                        AnimatedVisibility(
+                            visible = showUpdateBanner,
+                            enter = fadeIn(tween(220)) + slideInVertically { -it / 2 },
+                            exit = fadeOut(tween(180)) + slideOutVertically { -it / 2 },
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                                .padding(top = 56.dp, start = 16.dp, end = 16.dp),
+                        ) {
+                            if (updRelease != null) {
+                                val accent = MaterialTheme.colorScheme.primary
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .liquidGlass(
+                                            shape = RoundedCornerShape(18.dp),
+                                            tintColor = Color(0xFF0E121D),
+                                            tintAlpha = 0.88f,
+                                            accentColor = accent,
+                                            accentGlowAlpha = 0.28f,
+                                            borderWidth = 0.9.dp,
+                                            highlightAlpha = 0.36f,
+                                            blurBackdrop = false,
+                                        )
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                ) {
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.update),
+                                                contentDescription = null,
+                                                tint = accent,
+                                                modifier = Modifier.size(22.dp),
+                                            )
+                                            Spacer(modifier = Modifier.width(12.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = when (dlState) {
+                                                        AndroidUpdateState.DOWNLOADING -> "Downloading Update…"
+                                                        AndroidUpdateState.READY_TO_INSTALL -> "Update Ready!"
+                                                        AndroidUpdateState.ERROR -> "Update Failed"
+                                                        AndroidUpdateState.IDLE -> "Update Available • v${updRelease.versionName}"
+                                                    },
+                                                    color = Color.White,
+                                                    fontSize = 14.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                                Text(
+                                                    text = when (dlState) {
+                                                        AndroidUpdateState.DOWNLOADING -> {
+                                                            val pct = (Updater.downloadProgress * 100f).toInt()
+                                                            "$pct% downloaded"
+                                                        }
+                                                        AndroidUpdateState.READY_TO_INSTALL -> "Tap Update Now to install APK"
+                                                        AndroidUpdateState.ERROR -> Updater.downloadError ?: "Tap Update Now to retry"
+                                                        AndroidUpdateState.IDLE -> "New update ready from ${updRelease.sourceName}"
+                                                    },
+                                                    color = Color.White.copy(alpha = 0.72f),
+                                                    fontSize = 12.sp,
+                                                )
+                                            }
+                                            if (dlState != AndroidUpdateState.DOWNLOADING) {
+                                                TextButton(onClick = { Updater.dismissBanner() }) {
+                                                    Text("Later", color = Color.White.copy(alpha = 0.75f))
+                                                }
+                                                TextButton(
+                                                    onClick = {
+                                                        Updater.downloadAndInstallUpdate(
+                                                            context = this@MainActivity,
+                                                            scope = coroutineScope,
+                                                            releaseInfo = updRelease,
+                                                        )
+                                                    },
+                                                ) {
+                                                    Text(
+                                                        text = if (dlState == AndroidUpdateState.ERROR) "Retry" else "Update Now",
+                                                        color = accent,
+                                                        fontWeight = FontWeight.Bold,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        if (dlState == AndroidUpdateState.DOWNLOADING) {
+                                            Spacer(modifier = Modifier.height(10.dp))
+                                            LinearProgressIndicator(
+                                                progress = { Updater.downloadProgress },
+                                                color = accent,
+                                                trackColor = Color.White.copy(alpha = 0.14f),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(4.dp)
+                                                    .clip(CircleShape),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
 
                     }
                     AnimatedVisibility(

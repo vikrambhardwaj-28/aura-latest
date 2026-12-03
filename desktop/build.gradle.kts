@@ -20,6 +20,7 @@ dependencies {
     implementation(libs.ktor.serialization.json)
     implementation(libs.ktor.client.encoding)
     implementation(libs.brotli)
+    implementation(libs.json)
     implementation(libs.extractor) {
         exclude(group = "com.google.protobuf")
     }
@@ -29,7 +30,7 @@ val auraDesktopVersion: String = (project.findProperty("auraVersion") as? String
     ?.trim()
     ?.removePrefix("v")
     ?.ifEmpty { null }
-    ?: "1.0.2"
+    ?: "1.0.3"
 
 val generateVersionResource = tasks.register("generateVersionResource") {
     val outDir = layout.buildDirectory.dir("generated-version-res")

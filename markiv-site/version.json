@@ -1,0 +1,42 @@
+{
+  "appName": "Aura Music",
+  "website": "https://markiv.site",
+  "updatedAt": "2026-12-03T15:50:00+05:30",
+  "platforms": {
+    "macos": {
+      "version": "1.0.3",
+      "tag": "v1.0.3",
+      "assetName": "Aura-Music-macOS-AppleSilicon.dmg",
+      "downloadUrl": "https://markiv.site/downloads/Aura-Music-macOS-AppleSilicon.dmg",
+      "pageUrl": "https://markiv.site/#downloads",
+      "sizeBytes": 121134354,
+      "sha256": "b355150729dd47549ff7dc5b548aee7fc3e9b4160feca4a1b769c9506ff1842b",
+      "releaseNotes": "Unified Liquid Glass UI, native Swift CoreAudio + 5-band EQ daemon, synced lyrics, offline downloads, and automatic markiv.site update support."
+    },
+    "windows": {
+      "version": "1.0.3",
+      "tag": "v1.0.3",
+      "assetName": "Aura-Music-Windows-x64.exe",
+      "downloadUrl": "https://markiv.site/downloads/Aura-Music-Windows-x64.exe",
+      "msiUrl": "https://markiv.site/downloads/Aura-Music-Windows-x64.msi",
+      "portableUrl": "https://markiv.site/downloads/Aura-Music-Windows-Portable-x64.zip",
+      "pageUrl": "https://markiv.site/#downloads",
+      "sizeBytes": 0,
+      "sha256": "",
+      "releaseNotes": "Unified Liquid Glass UI, native C# + libmpv WASAPI engine with LocalStreamProxy, 5-band EQ, synced lyrics, and automatic markiv.site update support."
+    },
+    "android": {
+      "version": "2.1.9",
+      "versionCode": 155,
+      "tag": "v2.1.9",
+      "assetName": "Aura-Music-Android.apk",
+      "downloadUrl": "https://markiv.site/downloads/Aura-Music-Android.apk",
+      "gmsAssetName": "Aura-Music-Android-GMS.apk",
+      "gmsDownloadUrl": "https://markiv.site/downloads/Aura-Music-Android-GMS.apk",
+      "pageUrl": "https://markiv.site/#downloads",
+      "sizeBytes": 24410695,
+      "sha256": "40ed3c8c84068c145c0d8dc7c902454a79e0ac7505dd58abf1512dc33e14859d",
+      "releaseNotes": "Unified Aura Music branding, Liquid Glass in-app update banner, direct markiv.site APK downloader & installer, synced lyrics, and 5-band EQ."
+    }
+  }
+}

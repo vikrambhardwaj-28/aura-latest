@@ -335,22 +335,23 @@ fun AccountSettings(
         ) {
 
             if (BuildConfig.UPDATER_AVAILABLE && Updater.isUpdateAvailable(BuildConfig.BASE_VERSION_NAME, latestVersionName)) {
-                val releaseInfo = Updater.getCachedLatestRelease()
+                val releaseInfo = Updater.latestReleaseState ?: Updater.getCachedLatestRelease()
                 val downloadUrl = releaseInfo?.let { Updater.getDownloadUrlForCurrentVariant(it) }
-                
-                if (downloadUrl != null) {
+
+                if (releaseInfo != null && downloadUrl != null) {
                     PreferenceEntry(
                         title = {
                             Text(text = stringResource(R.string.new_version_available))
                         },
-                        description = latestVersionName,
+                        description = "v${releaseInfo.versionName} (${releaseInfo.sourceName})",
                         icon = {
                             BadgedBox(badge = { Badge() }) {
                                 Icon(painterResource(R.drawable.update), null)
                             }
                         },
                         onClick = {
-                            uriHandler.openUri(downloadUrl)
+                            onClose()
+                            navController.navigate("settings/updater")
                         }
                     )
                 }

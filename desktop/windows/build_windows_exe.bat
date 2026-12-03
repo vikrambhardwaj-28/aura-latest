@@ -11,14 +11,15 @@ if errorlevel 1 (
     exit /b 1
 )
 
-call gradlew.bat :desktop:packageExe :desktop:createDistributable --console=plain
+call gradlew.bat :desktop:packageExe :desktop:packageMsi :desktop:createDistributable --console=plain
 if errorlevel 1 (
     echo [ERROR] Windows build failed! Make sure WiX Toolset 3.x is installed for .exe generation.
     exit /b 1
 )
 
 echo.
-echo [SUCCESS] Windows builds generated at:
-echo   desktop\build\compose\binaries\main\exe\Aura Music-1.0.0.exe
+echo [SUCCESS] Windows builds generated under:
+echo   desktop\build\compose\binaries\main\exe\
+echo   desktop\build\compose\binaries\main\msi\
 echo   desktop\build\compose\binaries\main\app\Aura Music\Aura Music.exe
 endlocal

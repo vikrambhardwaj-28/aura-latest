@@ -30,6 +30,7 @@ data class DesktopReleaseUpdate(
     val downloadUrl: String,
     val assetSizeBytes: Long,
     val htmlUrl: String,
+    val sourceName: String = "markiv.site",
 )
 
 enum class UpdateState {
@@ -48,6 +49,8 @@ enum class UpdateState {
  * with live progress download and one-click Windows (.exe/.msi) & macOS (.dmg) installation.
  */
 object DesktopUpdater {
+    const val WEBSITE_HOME_URL = "https://markiv.site"
+    private const val WEBSITE_MANIFEST_URL = "https://markiv.site/version.json"
     private const val REPO_OWNER = "vikrambhardwaj-28"
     private const val REPO_NAME = "aura-latest"
     private const val LATEST_API_URL = "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/releases/latest"
@@ -221,6 +224,93 @@ object DesktopUpdater {
     }
 
     private fun fetchLatestRelease(): DesktopReleaseUpdate? {
+        val siteRelease = runCatching { fetchFromWebsiteManifest() }.getOrNull()
+        val githubRelease = runCatching { fetchFromGitHubReleases() }.getOrNull()
+
+        return when {
+            siteRelease != null && githubRelease != null -> {
+                if (isNewerVersion(githubRelease.version, siteRelease.version)) githubRelease else siteRelease
+            }
+            siteRelease != null -> siteRelease
+            githubRelease != null -> githubRelease
+            else -> {
+                // Re-run website manifest so any network error surfaces on manual check
+                fetchFromWebsiteManifest() ?: fetchFromGitHubReleases()
+            }
+        }
+    }
+
+    private fun resolveWebsiteUrl(rawUrl: String): String {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty()) return ""
+        if (trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true)) {
+            return trimmed
+        }
+        return if (trimmed.startsWith("/")) "$WEBSITE_HOME_URL$trimmed" else "$WEBSITE_HOME_URL/$trimmed"
+    }
+
+    private fun fetchFromWebsiteManifest(): DesktopReleaseUpdate? {
+        val cacheBustUrl = "$WEBSITE_MANIFEST_URL?t=${System.currentTimeMillis()}"
+        val req = Request.Builder()
+            .url(cacheBustUrl)
+            .header("Accept", "application/json")
+            .header("Cache-Control", "no-cache, no-store")
+            .header("Pragma", "no-cache")
+            .header("User-Agent", "AuraMusic-Desktop/${currentVersion}")
+            .get()
+            .build()
+
+        val rawBody = http.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) {
+                throw IllegalStateException("markiv.site returned HTTP ${resp.code}")
+            }
+            resp.body.string()
+        }
+
+        val root = json.parseToJsonElement(rawBody).jsonObject
+        val platforms = root["platforms"]?.jsonObject ?: return null
+        val os = System.getProperty("os.name").orEmpty().lowercase()
+        val platformKey = when {
+            os.contains("win") -> "windows"
+            os.contains("mac") -> "macos"
+            else -> "linux"
+        }
+        val platformObj = platforms[platformKey]?.jsonObject ?: return null
+        val rawVersion = platformObj["version"]?.jsonPrimitive?.content.orEmpty()
+        val version = normalizeVersion(rawVersion)
+        if (version.isBlank()) return null
+
+        val rawDl = platformObj["downloadUrl"]?.jsonPrimitive?.content.orEmpty()
+            .ifBlank { platformObj["msiUrl"]?.jsonPrimitive?.content.orEmpty() }
+            .ifBlank { platformObj["portableUrl"]?.jsonPrimitive?.content.orEmpty() }
+        val downloadUrl = resolveWebsiteUrl(rawDl)
+        if (downloadUrl.isBlank()) return null
+
+        val tagName = platformObj["tag"]?.jsonPrimitive?.content.orEmpty().ifBlank { "v$version" }
+        val defaultAssetName = downloadUrl.substringAfterLast('/').substringBefore('?').ifBlank {
+            if (os.contains("win")) "Aura-Music-Windows-x64.exe" else "Aura-Music-macOS-AppleSilicon.dmg"
+        }
+        val assetName = platformObj["assetName"]?.jsonPrimitive?.content.orEmpty().ifBlank { defaultAssetName }
+        val sizeBytes = platformObj["sizeBytes"]?.jsonPrimitive?.longOrNull ?: 0L
+        val releaseNotes = platformObj["releaseNotes"]?.jsonPrimitive?.content.orEmpty()
+        val htmlUrl = resolveWebsiteUrl(
+            platformObj["pageUrl"]?.jsonPrimitive?.content.orEmpty().ifBlank { WEBSITE_HOME_URL }
+        )
+
+        return DesktopReleaseUpdate(
+            version = version,
+            tagName = tagName,
+            releaseName = "Aura Music $tagName",
+            releaseNotes = releaseNotes,
+            assetName = assetName,
+            downloadUrl = downloadUrl,
+            assetSizeBytes = sizeBytes,
+            htmlUrl = htmlUrl,
+            sourceName = "markiv.site",
+        )
+    }
+
+    private fun fetchFromGitHubReleases(): DesktopReleaseUpdate? {
         val req = Request.Builder()
             .url(LATEST_API_URL)
             .header("Accept", "application/vnd.github+json")
@@ -289,6 +379,7 @@ object DesktopUpdater {
             downloadUrl = chosenUrl,
             assetSizeBytes = chosenSize,
             htmlUrl = htmlUrl,
+            sourceName = "GitHub",
         )
     }
 
@@ -384,8 +475,10 @@ object DesktopUpdater {
         }
     }
 
-    private fun normalizeVersion(raw: String): String =
-        raw.trim().removePrefix("v").removePrefix("V").substringBefore('+').substringBefore('-')
+    private fun normalizeVersion(raw: String): String {
+        val cleaned = raw.trim().removePrefix("v").removePrefix("V").substringBefore('+').substringBefore('-')
+        return Regex("""\d+(?:\.\d+)*""").find(cleaned)?.value ?: ""
+    }
 
     fun isNewerVersion(candidate: String, current: String): Boolean {
         val cParts = normalizeVersion(candidate).split('.').map { it.toIntOrNull() ?: 0 }

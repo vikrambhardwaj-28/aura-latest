@@ -131,3 +131,9 @@ PROBLEM.md
 # Local versioned performance evidence
 /Statistical-data/
 app/gms/release/
+
+# Large website download bundles (uploaded directly to markiv.site / GitHub Releases)
+markiv-site/downloads/
+*.dmg
+*.exe
+*.msi

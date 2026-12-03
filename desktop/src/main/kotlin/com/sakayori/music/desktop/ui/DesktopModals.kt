@@ -433,7 +433,7 @@ fun SettingsModal(
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             val sub = when {
-                                updState == UpdateState.CHECKING -> "Checking GitHub for updates..."
+                                updState == UpdateState.CHECKING -> "Checking markiv.site for updates..."
                                 updState == UpdateState.DOWNLOADING -> {
                                     val pct = (DesktopUpdater.downloadProgress * 100f).toInt()
                                     val dlMb = String.format("%.1f", DesktopUpdater.downloadedBytes / (1024.0 * 1024.0))
@@ -444,8 +444,8 @@ fun SettingsModal(
                                 updState == UpdateState.READY_TO_INSTALL -> "Installer opened — follow prompt to finish"
                                 updState == UpdateState.UP_TO_DATE -> "You're on the latest version"
                                 updState == UpdateState.ERROR -> DesktopUpdater.errorMessage ?: "Update check failed"
-                                updRelease != null -> "Update ready: v${updRelease.version} (${updRelease.assetName})"
-                                else -> "Crafted by Vikram Bhardwaj"
+                                updRelease != null -> "Update ready from ${updRelease.sourceName}: v${updRelease.version} (${updRelease.assetName})"
+                                else -> "Crafted by Vikram Bhardwaj • Updates via markiv.site"
                             }
                             Text(
                                 text = sub,
@@ -1216,7 +1216,7 @@ fun BoxScope.UpdateBannerOverlay(
                                     UpdateState.INSTALLING -> "Launching installer & restarting..."
                                     UpdateState.READY_TO_INSTALL -> "Installer launched — complete setup"
                                     UpdateState.ERROR -> DesktopUpdater.errorMessage ?: "Tap Update to retry"
-                                    else -> "New Aura Music update ready to install"
+                                    else -> "New update ready on ${update.sourceName}"
                                 },
                                 fontSize = 11.sp,
                                 color = if (updState == UpdateState.ERROR) Color(0xFFFF6E7A) else LiquidGlassTokens.TextSecondary,

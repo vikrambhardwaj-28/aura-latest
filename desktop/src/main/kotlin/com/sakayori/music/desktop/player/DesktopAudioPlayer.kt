@@ -450,11 +450,13 @@ class DesktopAudioPlayer(
                 val safeArtist = song.artist.replace("|", " ").replace("\n", " ")
                 val safeAlbum = song.album.replace("|", " ").replace("\n", " ")
                 val isWin = System.getProperty("os.name").orEmpty().lowercase().contains("win")
-                val targetUrl = if (isWin) {
-                    LocalStreamProxy.register(gen, stream.url, stream.userAgent, stream.mimeType) ?: stream.url
-                } else {
-                    stream.url
-                }
+                val targetUrl = LocalStreamProxy.register(
+                    gen = gen,
+                    url = stream.url,
+                    userAgent = stream.userAgent,
+                    mimeType = stream.mimeType,
+                    contentLength = stream.contentLength,
+                ) ?: stream.url
                 sendDaemonCommand("PLAY|$gen|$targetUrl|${stream.userAgent}|$safeTitle|$safeArtist|$safeAlbum")
             }.onFailure { err ->
                 failTrackPlayback(gen, song.id, err.message ?: "Unable to stream track")

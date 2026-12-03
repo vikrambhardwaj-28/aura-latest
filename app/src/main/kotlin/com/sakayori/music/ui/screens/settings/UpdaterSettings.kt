@@ -19,7 +19,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -32,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -45,6 +48,8 @@ import com.sakayori.music.ui.component.IconButton
 import com.sakayori.music.ui.component.Material3SettingsGroup
 import com.sakayori.music.ui.component.Material3SettingsItem
 import com.sakayori.music.ui.utils.backToMain
+import com.sakayori.music.utils.AndroidUpdateState
+import com.sakayori.music.utils.ReleaseInfo
 import com.sakayori.music.utils.Updater
 import com.sakayori.music.utils.rememberPreference
 import kotlinx.coroutines.Dispatchers
@@ -60,11 +65,14 @@ fun UpdaterScreen(
     val (updateNotifications, onUpdateNotificationsChange) = rememberPreference(UpdateNotificationsEnabledKey, true)
 
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+    val cachedRelease = Updater.latestReleaseState ?: Updater.getCachedLatestRelease()
     var isChecking by remember { mutableStateOf(false) }
-    var updateAvailable by remember { mutableStateOf(false) }
-    var latestVersion by remember { mutableStateOf<String?>(null) }
+    var updateAvailable by remember { mutableStateOf(Updater.updateAvailableState || (cachedRelease != null && Updater.isReleaseNewer(cachedRelease))) }
+    var latestVersion by remember { mutableStateOf(cachedRelease?.versionName) }
+    var latestRelease by remember { mutableStateOf<ReleaseInfo?>(cachedRelease) }
     var showChangelog by remember { mutableStateOf(false) }
-    var changelogContent by remember { mutableStateOf<String?>(null) }
+    var changelogContent by remember { mutableStateOf(cachedRelease?.description) }
     var checkError by remember { mutableStateOf<String?>(null) }
     val failedToCheckUpdatesTemplate = stringResource(R.string.failed_to_check_updates)
 
@@ -79,6 +87,7 @@ fun UpdaterScreen(
                     .checkForUpdate(forceRefresh = true)
                     .onSuccess { (releaseInfo, hasUpdate) ->
                         if (releaseInfo != null) {
+                            latestRelease = releaseInfo
                             latestVersion = releaseInfo.versionName
                             updateAvailable = hasUpdate
                             changelogContent = releaseInfo.description
@@ -216,7 +225,53 @@ fun UpdaterScreen(
 
         if (updateAvailable && latestVersion != null) {
             Spacer(Modifier.height(16.dp))
+            val dlState = Updater.downloadState
             Button(
+                onClick = {
+                    if (dlState != AndroidUpdateState.DOWNLOADING) {
+                        Updater.downloadAndInstallUpdate(context, coroutineScope, latestRelease)
+                    }
+                },
+                enabled = dlState != AndroidUpdateState.DOWNLOADING,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+            ) {
+                val btnText = when (dlState) {
+                    AndroidUpdateState.DOWNLOADING -> {
+                        val pct = (Updater.downloadProgress * 100f).toInt()
+                        "Downloading v$latestVersion ($pct%)..."
+                    }
+                    AndroidUpdateState.READY_TO_INSTALL -> "Install Update v$latestVersion"
+                    AndroidUpdateState.ERROR -> "Retry Update v$latestVersion"
+                    AndroidUpdateState.IDLE -> "Update Now • v$latestVersion (${latestRelease?.sourceName ?: "markiv.site"})"
+                }
+                Text(btnText)
+            }
+
+            if (dlState == AndroidUpdateState.DOWNLOADING) {
+                Spacer(Modifier.height(8.dp))
+                LinearProgressIndicator(
+                    progress = { Updater.downloadProgress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                )
+            }
+
+            Updater.downloadError?.let { err ->
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = err,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+            }
+
+            Spacer(Modifier.height(10.dp))
+            OutlinedButton(
                 onClick = { showChangelog = !showChangelog },
                 modifier =
                     Modifier
@@ -226,7 +281,7 @@ fun UpdaterScreen(
                 Text(if (showChangelog) stringResource(R.string.hide_changelog) else stringResource(R.string.view_changelog))
             }
 
-            if (showChangelog && changelogContent != null) {
+            if (showChangelog && !changelogContent.isNullOrBlank()) {
                 Spacer(Modifier.height(12.dp))
                 Text(
                     text = changelogContent!!,
@@ -237,6 +292,17 @@ fun UpdaterScreen(
                             .padding(16.dp),
                 )
             }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        OutlinedButton(
+            onClick = { uriHandler.openUri(Updater.WEBSITE_HOME_URL) },
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+        ) {
+            Text("Download Portal • markiv.site")
         }
 
         Spacer(Modifier.height(32.dp))

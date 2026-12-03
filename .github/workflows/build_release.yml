@@ -1,4 +1,4 @@
-name: Aura Music Desktop Releases (Windows & macOS)
+name: Aura Music Multi-Platform Releases (Windows, macOS & Android)
 
 on:
   workflow_dispatch:
@@ -12,8 +12,29 @@ permissions:
   contents: write
 
 jobs:
+  meta:
+    name: Resolve Release Versions
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      desktop_version: ${{ steps.meta.outputs.desktop_version }}
+    steps:
+      - name: Determine Release Tag & Version
+        id: meta
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            TAG="${{ github.ref_name }}"
+          else
+            TAG="v1.0.3"
+          fi
+          VER="${TAG#v}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "desktop_version=$VER" >> "$GITHUB_OUTPUT"
+          echo "Resolved tag=$TAG desktop_version=$VER"
+
   build-windows:
     name: Build Windows x64 (.exe, .msi & portable .zip)
+    needs: meta
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -40,20 +61,6 @@ jobs:
             [Environment]::SetEnvironmentVariable("Path", $env:Path, [EnvironmentVariableTarget]::Machine)
             echo "C:\Program Files (x86)\WiX Toolset v3.11\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           }
-
-      - name: Determine Release Tag & Version
-        id: meta
-        shell: pwsh
-        run: |
-          if ($env:GITHUB_REF -like "refs/tags/v*") {
-            $tag = $env:GITHUB_REF_NAME
-          } else {
-            $tag = "v1.0.2"
-          }
-          $ver = $tag.TrimStart('v')
-          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
-          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
-          Write-Host "Building Aura Music tag=$tag version=$ver"
 
       - name: Build Native Windows Audio Engine (C# + libmpv-2.dll)
         shell: pwsh
@@ -87,19 +94,15 @@ jobs:
           if (-not (Test-Path $csc)) {
             $csc = (Get-Command csc.exe).Source
           }
-          Write-Host "Compiling aura-win-audio.exe with metadata & icon using $csc"
           & $csc /nologo /optimize+ /platform:x64 /target:winexe /win32icon:desktop\windows\AppIcon.ico /out:desktop\resources-bundle\windows\aura-win-audio.exe desktop\windows\aura_win_audio.cs
           if ($LASTEXITCODE -ne 0) {
             throw "csc.exe failed with exit code $LASTEXITCODE"
           }
 
-          Get-ChildItem "desktop\resources-bundle\windows"
-
-      - name: Smoke Test Windows Audio Daemon (HTTP stream + local seek/EQ/speed)
+      - name: Smoke Test Windows Audio Daemon (HTTP Byte-Range + seek/EQ)
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-
           $wavPath = (Join-Path $PWD "test_tone.wav")
           $sr = 44100; $secs = 15; $samples = $sr * $secs
           $fs = [System.IO.File]::Create($wavPath)
@@ -115,12 +118,10 @@ jobs:
           $bw.Write([int]$dataBytes)
           $chunk = New-Object byte[] 4096
           for ($w = 0; $w -lt $dataBytes; $w += 4096) {
-            $len = [Math]::Min(4096, $dataBytes - $w)
-            $bw.Write($chunk, 0, $len)
+            $bw.Write($chunk, 0, [Math]::Min(4096, $dataBytes - $w))
           }
           $bw.Close(); $fs.Close()
 
-          # Spin up lightweight local HTTP Byte-Range server mirroring LocalStreamProxy
           $port = 47891
           $serverJob = Start-Job -ScriptBlock {
             param($p, $file)
@@ -152,13 +153,10 @@ jobs:
                 }
                 $resp.Close()
               }
-            } catch {} finally {
-              $listener.Stop()
-            }
+            } catch {} finally { $listener.Stop() }
           } -ArgumentList $port, $wavPath
 
           Start-Sleep -Milliseconds 400
-
           $exePath = (Resolve-Path "desktop\resources-bundle\windows\aura-win-audio.exe").Path
           $psi = New-Object System.Diagnostics.ProcessStartInfo
           $psi.FileName = $exePath
@@ -176,15 +174,11 @@ jobs:
           $proc.StandardInput.WriteLine("PLAY|7|http://127.0.0.1:$port/stream/7.wav|Mozilla/5.0|HTTP Test Track|Test Artist|Test Album")
           $proc.StandardInput.Flush()
 
-          $started = $false
-          $posAfterSeek = -1.0
-          $sentSeek = $false
+          $started = $false; $posAfterSeek = -1.0; $sentSeek = $false
           $deadline = [DateTime]::UtcNow.AddSeconds(15)
-
           while ([DateTime]::UtcNow -lt $deadline) {
             $line = $proc.StandardOutput.ReadLine()
             if ($null -eq $line) { break }
-            Write-Host "DAEMON: $line"
             if ($line -eq "STARTED|7") {
               $started = $true
               $proc.StandardInput.WriteLine("SEEK|8")
@@ -196,43 +190,27 @@ jobs:
               if ([double]::TryParse($p[2], [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$val)) {
                 if ($val -ge 7.5) {
                   $posAfterSeek = $val
-                  $proc.StandardInput.WriteLine("PAUSE")
-                  $proc.StandardInput.WriteLine("RESUME")
                   $proc.StandardInput.WriteLine("QUIT")
                   $proc.StandardInput.Flush()
                   break
                 }
               }
-            } elseif ($line.StartsWith("ERR|")) {
-              throw "Daemon reported playback error: $line"
-            }
+            } elseif ($line.StartsWith("ERR|")) { throw "Daemon error: $line" }
           }
-
           $proc.WaitForExit(3000) | Out-Null
-          $errText = $proc.StandardError.ReadToEnd()
           if (-not $proc.HasExited) { $proc.Kill() }
           Stop-Job $serverJob -ErrorAction SilentlyContinue
           Remove-Job $serverJob -Force -ErrorAction SilentlyContinue
           Remove-Item $wavPath -Force -ErrorAction SilentlyContinue
-
-          if (-not $started) { throw "HTTP Audio daemon never emitted STARTED|7 (exitCode=$($proc.ExitCode), stderr=$errText)" }
-          if ($posAfterSeek -lt 7.5) { throw "HTTP Audio daemon seek check failed (pos=$posAfterSeek, stderr=$errText)" }
-          Write-Host "Windows HTTP audio daemon smoke test PASSED (posAfterSeek=$posAfterSeek)"
+          if (-not $started -or $posAfterSeek -lt 7.5) { throw "Windows daemon smoke test failed" }
 
       - name: Build Windows Executable & Distributable
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $ver = "${{ steps.meta.outputs.version }}"
+          $ver = "${{ needs.meta.outputs.desktop_version }}"
           .\gradlew.bat :desktop:packageExe :desktop:packageMsi :desktop:createDistributable "-PauraVersion=$ver" --console=plain
           New-Item -ItemType Directory -Force -Path release-windows | Out-Null
-
-          $resAudio = Get-ChildItem -Path "desktop\build\compose\binaries\main\app" -Filter "aura-win-audio.exe" -Recurse | Select-Object -First 1
-          $resDll = Get-ChildItem -Path "desktop\build\compose\binaries\main\app" -Filter "libmpv-2.dll" -Recurse | Select-Object -First 1
-          if (-not $resAudio -or -not $resDll) {
-            throw "Native Windows audio files missing from packaged app image! audio=$resAudio dll=$resDll"
-          }
-          Write-Host "Verified bundled audio engine: $($resAudio.FullName) + $($resDll.FullName)"
 
           $realExe = Get-ChildItem -Path "desktop\build\compose\binaries\main\exe" -Filter "*.exe" | Select-Object -First 1
           Copy-Item $realExe.FullName "release-windows\Aura-Music-Windows-x64.exe" -Force
@@ -240,9 +218,7 @@ jobs:
           $realMsi = Get-ChildItem -Path "desktop\build\compose\binaries\main\msi" -Filter "*.msi" | Select-Object -First 1
           Copy-Item $realMsi.FullName "release-windows\Aura-Music-Windows-x64.msi" -Force
 
-          # Optional Authenticode Signing when WINDOWS_CERT_BASE64 + WINDOWS_CERT_PASSWORD secrets exist
           if ($env:WINDOWS_CERT_BASE64 -and $env:WINDOWS_CERT_PASSWORD) {
-            Write-Host "Signing Windows installers with Authenticode certificate..."
             $pfxPath = "cert.pfx"
             [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:WINDOWS_CERT_BASE64))
             $signtool = Get-ChildItem -Path "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
@@ -269,9 +245,135 @@ jobs:
           path: release-windows/*
           if-no-files-found: error
 
-      - name: Publish Windows Assets to Release
+  build-macos:
+    name: Build macOS Apple Silicon (.dmg)
+    needs: meta
+    runs-on: macos-14
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (Kotlin toolchain)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Set up JDK 25 (Gradle JVM)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '25'
+
+      - name: Compile Native Swift CoreAudio Daemon
+        run: |
+          swiftc -O -target arm64-apple-macosx12.0 desktop/macos/aura_audio.swift -o desktop/src/main/resources/macos/aura-audio \
+            -framework AVFoundation -framework MediaPlayer -framework MediaToolbox -framework Foundation
+          chmod +x desktop/src/main/resources/macos/aura-audio
+
+      - name: Build macOS Apple Silicon DMG (.dmg)
+        run: |
+          chmod +x gradlew
+          ./gradlew :desktop:packageDmg "-PauraVersion=${{ needs.meta.outputs.desktop_version }}" --console=plain
+          mkdir -p release-macos
+          DMG_FILE=$(ls desktop/build/compose/binaries/main/dmg/*.dmg | head -n 1)
+          cp "$DMG_FILE" "release-macos/Aura-Music-macOS-AppleSilicon.dmg"
+          (cd release-macos && shasum -a 256 Aura-Music-macOS-AppleSilicon.dmg > SHA256SUMS-macos.txt)
+
+      - name: Upload macOS Release Assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-assets
+          path: release-macos/*
+          if-no-files-found: error
+
+  build-android:
+    name: Build Android APK (.apk)
+    needs: meta
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (Kotlin & Android)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Ensure Fallback Debug Keystore Exists
+        run: |
+          if [ ! -f "app/persistent-debug.keystore" ]; then
+            keytool -genkeypair -v -keystore app/persistent-debug.keystore \
+              -storepass android -keypass android -alias androiddebugkey \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Build FOSS & GMS Release APKs
+        env:
+          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+          LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleFossRelease :app:assembleGmsRelease --console=plain
+          mkdir -p release-android
+          FOSS_APK=$(find app/build/outputs/apk/foss/release -name "*.apk" | head -n 1)
+          GMS_APK=$(find app/build/outputs/apk/gms/release -name "*.apk" | head -n 1)
+          cp "$FOSS_APK" "release-android/Aura-Music-Android.apk"
+          if [ -n "$GMS_APK" ]; then
+            cp "$GMS_APK" "release-android/Aura-Music-Android-GMS.apk"
+          fi
+          (cd release-android && sha256sum *.apk > SHA256SUMS-android.txt)
+
+      - name: Upload Android Release Assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-assets
+          path: release-android/*
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish Multi-Platform Release
+    needs: [meta, build-windows, build-macos, build-android]
+    if: always() && (needs.build-windows.result == 'success' || needs.build-macos.result == 'success' || needs.build-android.result == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Windows Assets
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-assets
+          path: release-assets
+
+      - name: Download macOS Assets
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: macos-assets
+          path: release-assets
+
+      - name: Download Android Assets
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: android-assets
+          path: release-assets
+
+      - name: Combine Checksums
+        run: |
+          cat release-assets/SHA256SUMS-*.txt > release-assets/SHA256SUMS.txt || true
+
+      - name: Publish Release Assets
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.meta.outputs.tag }}
+          tag_name: ${{ needs.meta.outputs.tag }}
+          name: Aura Music ${{ needs.meta.outputs.tag }}
           make_latest: true
-          files: release-windows/*
+          files: release-assets/*

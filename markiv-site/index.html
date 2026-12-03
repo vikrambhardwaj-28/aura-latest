@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aura Music — Liquid Glass Experience | markiv.site</title>
+  <meta name="description" content="Download Aura Music for macOS Apple Silicon (.dmg), Windows x64 (.exe), and Android (.apk). Dynamic Black Liquid Glass music player with synced lyrics, 5-band equalizer, offline downloads, and automatic updates via markiv.site." />
+  <meta name="theme-color" content="#020307" />
+  <link rel="icon" type="image/png" href="./assets/icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Dynamic Black Liquid Glass Ambient Orbs -->
+  <div class="liquid-backdrop" aria-hidden="true">
+    <div class="orb orb-violet"></div>
+    <div class="orb orb-cyan"></div>
+    <div class="orb orb-rose"></div>
+    <div class="backdrop-grid"></div>
+  </div>
+
+  <!-- Floating Glass Navbar -->
+  <header class="nav-wrap">
+    <nav class="nav-glass">
+      <a href="#top" class="brand">
+        <span class="brand-icon">
+          <img src="./assets/icon.png" alt="Aura Music icon" />
+        </span>
+        <span class="brand-text">
+          <strong>Aura Music</strong>
+          <small>markiv.site</small>
+        </span>
+      </a>
+
+      <div class="nav-links">
+        <a href="#downloads">Downloads</a>
+        <a href="#features">Features</a>
+        <a href="#first-launch">Setup Guide</a>
+        <a href="#updater">Auto-Updater</a>
+      </div>
+
+      <a href="#downloads" class="nav-cta" id="nav-primary-btn">
+        <span class="dot-live"></span>
+        <span id="nav-cta-label">Download</span>
+      </a>
+    </nav>
+  </header>
+
+  <main id="top" class="container">
+    <!-- Hero Section -->
+    <section class="hero">
+      <div class="hero-copy">
+        <div class="pill-badge">
+          <span class="pulse"></span>
+          <span>Unified Release Hub • Live Auto-Updates Enabled</span>
+        </div>
+
+        <h1>
+          Liquid Glass Music.<br />
+          <span class="gradient-text">Built for Every Screen.</span>
+        </h1>
+
+        <p class="hero-sub">
+          Dynamic artwork color extraction, Apple Music-style synced lyrics, a 5-band real-time equalizer,
+          and fast multi-chunk offline playback — unified across <strong>macOS</strong>, <strong>Windows</strong>,
+          and <strong>Android</strong>.
+        </p>
+
+        <div class="hero-actions">
+          <a href="#downloads" class="btn-primary" id="hero-detected-btn">
+            <span class="btn-icon" id="hero-detected-icon">⬇</span>
+            <span id="hero-detected-text">Download for Your Device</span>
+          </a>
+          <a href="#features" class="btn-glass">Explore Features</a>
+        </div>
+
+        <div class="quick-links" aria-label="Direct platform downloads">
+          <a id="quick-macos" href="./downloads/Aura-Music-macOS-AppleSilicon.dmg" class="quick-pill" download>
+            <span>🍏</span>
+            <span>macOS <code>.dmg</code></span>
+          </a>
+          <a id="quick-windows" href="./downloads/Aura-Music-Windows-x64.exe" class="quick-pill" download>
+            <span>🪟</span>
+            <span>Windows <code>.exe</code></span>
+          </a>
+          <a id="quick-android" href="./downloads/Aura-Music-Android.apk" class="quick-pill" download>
+            <span>📱</span>
+            <span>Android <code>.apk</code></span>
+          </a>
+        </div>
+
+        <div class="hero-meta">
+          <div class="meta-item">
+            <span class="meta-label">Desktop</span>
+            <strong id="hero-desktop-ver">v1.0.3</strong>
+          </div>
+          <div class="meta-divider"></div>
+          <div class="meta-item">
+            <span class="meta-label">Android</span>
+            <strong id="hero-android-ver">v2.1.9</strong>
+          </div>
+          <div class="meta-divider"></div>
+          <div class="meta-item">
+            <span class="meta-label">Update Feed</span>
+            <strong>markiv.site/version.json</strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- Interactive Liquid Glass Player Preview Card -->
+      <div class="hero-preview">
+        <div class="glass-card player-preview">
+          <div class="preview-header">
+            <div class="traffic-lights">
+              <span></span><span></span><span></span>
+            </div>
+            <span class="preview-title">Aura Music • Liquid Glass</span>
+            <span class="preview-pill" id="preview-os-badge">macOS • Win • Android</span>
+          </div>
+
+          <div class="preview-body">
+            <div class="artwork-wrap">
+              <div class="artwork-glow"></div>
+              <img src="./assets/icon.png" alt="Aura Music Artwork" class="artwork-img" />
+            </div>
+
+            <div class="track-info">
+              <span class="eyebrow">NOW STREAMING • LOSSY / HI-RES AAC</span>
+              <h2>Midnight Glass Resonance</h2>
+              <p>Aura Music Engine • CoreAudio / WASAPI / Media3</p>
+            </div>
+
+            <div class="lyric-strip">
+              <p class="lyric-dim">Waves of obsidian shimmer in the dark</p>
+              <p class="lyric-active">Every beat adapts the glass around you</p>
+              <p class="lyric-dim">Synced via LRCLIB &amp; KuGou in real time</p>
+            </div>
+
+            <div class="scrubber">
+              <div class="scrubber-track">
+                <div class="scrubber-fill"></div>
+              </div>
+              <div class="scrubber-times">
+                <span>1:24</span>
+                <span>3:42</span>
+              </div>
+            </div>
+
+            <div class="preview-tags">
+              <span>5-Band EQ</span>
+              <span>Sleep Timer</span>
+              <span>Offline Cache</span>
+              <span>Auto-Update</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Downloads Section -->
+    <section id="downloads" class="section">
+      <div class="section-head">
+        <span class="section-kicker">DIRECT BUNDLE DOWNLOADS</span>
+        <h2>Choose Your Platform</h2>
+        <p>
+          All bundles share the exact same Liquid Glass design, InnerTube streaming engine, synced lyrics,
+          and automatic update checker connected to <code>markiv.site/version.json</code>.
+        </p>
+      </div>
+
+      <div class="download-grid">
+        <!-- macOS Card -->
+        <article class="glass-card download-card" data-platform="macos">
+          <div class="card-top">
+            <div class="platform-icon mac-icon">🍏</div>
+            <div>
+              <span class="recommended-tag" hidden>Recommended for You</span>
+              <h3>macOS Apple Silicon</h3>
+              <p class="arch-sub">M1 / M2 / M3 / M4 • macOS 12.0+</p>
+            </div>
+            <span class="ver-pill" id="ver-macos">v1.0.3</span>
+          </div>
+
+          <ul class="spec-list">
+            <li>Native Swift CoreAudio + AVPlayer daemon (<code>aura-audio</code>)</li>
+            <li>Real-time 5-band <code>MTAudioProcessingTap</code> Equalizer</li>
+            <li>Hardware Media Keys &amp; Control Center Now Playing</li>
+            <li>One-click in-app <code>.dmg</code> self-updater</li>
+          </ul>
+
+          <div class="card-footer">
+            <a id="dl-macos" href="./downloads/Aura-Music-macOS-AppleSilicon.dmg" class="btn-primary full" download>
+              Download .dmg Installer
+            </a>
+            <div class="file-meta">
+              <span id="meta-macos">Aura-Music-macOS-AppleSilicon.dmg</span>
+              <button class="copy-sha" data-sha-target="macos" type="button">Copy SHA-256</button>
+            </div>
+          </div>
+        </article>
+
+        <!-- Windows Card -->
+        <article class="glass-card download-card" data-platform="windows">
+          <div class="card-top">
+            <div class="platform-icon win-icon">🪟</div>
+            <div>
+              <span class="recommended-tag" hidden>Recommended for You</span>
+              <h3>Windows 10 / 11</h3>
+              <p class="arch-sub">x64 (64-bit) • Bundled JRE &amp; libmpv</p>
+            </div>
+            <span class="ver-pill" id="ver-windows">v1.0.3</span>
+          </div>
+
+          <ul class="spec-list">
+            <li>Native C# + <code>libmpv-2.dll</code> WASAPI audio engine</li>
+            <li>Loopback Byte-Range proxy for zero-stall streaming</li>
+            <li>Start Menu &amp; Desktop shortcuts + <code>Ctrl+K</code> search</li>
+            <li>Automatic in-app <code>.exe</code> / <code>.msi</code> installer update</li>
+          </ul>
+
+          <div class="card-footer">
+            <a id="dl-windows" href="./downloads/Aura-Music-Windows-x64.exe" class="btn-primary full" download>
+              Download .exe Installer
+            </a>
+            <div class="alt-links">
+              <a id="dl-windows-msi" href="./downloads/Aura-Music-Windows-x64.msi" download>.msi Installer</a>
+              <span>•</span>
+              <a id="dl-windows-zip" href="./downloads/Aura-Music-Windows-Portable-x64.zip" download>Portable .zip</a>
+            </div>
+            <div class="file-meta">
+              <span id="meta-windows">Aura-Music-Windows-x64.exe</span>
+              <button class="copy-sha" data-sha-target="windows" type="button">Copy SHA-256</button>
+            </div>
+          </div>
+        </article>
+
+        <!-- Android Card -->
+        <article class="glass-card download-card" data-platform="android">
+          <div class="card-top">
+            <div class="platform-icon android-icon">📱</div>
+            <div>
+              <span class="recommended-tag" hidden>Recommended for You</span>
+              <h3>Android Universal</h3>
+              <p class="arch-sub">Android 8.0+ (arm64-v8a &amp; armeabi-v7a)</p>
+            </div>
+            <span class="ver-pill" id="ver-android">v2.1.9</span>
+          </div>
+
+          <ul class="spec-list">
+            <li>Media3 ExoPlayer background playback &amp; lockscreen</li>
+            <li>Dynamic artwork Liquid Glass theme &amp; home widgets</li>
+            <li>Shazam-style recognition, Listen Together &amp; offline cache</li>
+            <li>Built-in APK downloader &amp; instant update prompt</li>
+          </ul>
+
+          <div class="card-footer">
+            <a id="dl-android" href="./downloads/Aura-Music-Android.apk" class="btn-primary full" download>
+              Download .apk (Universal)
+            </a>
+            <div class="alt-links">
+              <a id="dl-android-gms" href="./downloads/Aura-Music-Android-GMS.apk" download>APK with Google Cast</a>
+            </div>
+            <div class="file-meta">
+              <span id="meta-android">Aura-Music-Android.apk</span>
+              <button class="copy-sha" data-sha-target="android" type="button">Copy SHA-256</button>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <div class="glass-card release-notes-bar">
+        <div>
+          <strong id="rn-title">Latest Release Notes</strong>
+          <p id="rn-text">Loading live manifest from version.json...</p>
+        </div>
+        <a href="./version.json" target="_blank" rel="noopener" class="btn-glass small">Inspect version.json</a>
+      </div>
+    </section>
+
+    <!-- Features Section -->
+    <section id="features" class="section">
+      <div class="section-head">
+        <span class="section-kicker">CONSISTENT ACROSS EVERY PLATFORM</span>
+        <h2>Identical Design &amp; Audio Architecture</h2>
+      </div>
+
+      <div class="feature-grid">
+        <div class="glass-card feature-card">
+          <div class="feat-badge">🎨</div>
+          <h4>Liquid Glass Adaptive Theme</h4>
+          <p>Extracts primary, secondary, and accent colors from the playing album artwork in real time across macOS, Windows, and Android.</p>
+        </div>
+        <div class="glass-card feature-card">
+          <div class="feat-badge">🎤</div>
+          <h4>Synced Lyrics Engine</h4>
+          <p>Automatic multi-provider lookup across LRCLIB, KuGou, and YouTube Music with smooth interactive seeking.</p>
+        </div>
+        <div class="glass-card feature-card">
+          <div class="feat-badge">🎛️</div>
+          <h4>5-Band Equalizer &amp; Speed</h4>
+          <p>60 Hz to 14 kHz biquad EQ with Bass Boost, Pop, Rock, Hip Hop, Electronic, Vocal, and Jazz presets plus 0.5x–2.0x tempo.</p>
+        </div>
+        <div class="glass-card feature-card">
+          <div class="feat-badge">⚡</div>
+          <h4>Multi-Chunk Offline Cache</h4>
+          <p>Segmented range downloader caches audio locally so tracks launch instantaneously even without internet access.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- First Launch & Security Section -->
+    <section id="first-launch" class="section">
+      <div class="section-head">
+        <span class="section-kicker">FIRST LAUNCH HELP</span>
+        <h2>OS Security Prompts</h2>
+      </div>
+
+      <div class="guide-grid">
+        <div class="glass-card guide-card">
+          <h4>🍏 macOS Gatekeeper</h4>
+          <p>Drag <strong>Aura Music.app</strong> into <strong>Applications</strong>. Because open-source builds do not carry a paid $99/yr Apple Developer ID notarization, macOS shows an <em>"Apple could not verify / unidentified developer"</em> warning on first launch. Click <strong>Done</strong>, then open <strong>System Settings → Privacy &amp; Security → Open Anyway</strong> (or run):</p>
+          <pre><code>xattr -cr "/Applications/Aura Music.app"</code></pre>
+        </div>
+        <div class="glass-card guide-card">
+          <h4>🪟 Windows SmartScreen</h4>
+          <p>Run <code>Aura-Music-Windows-x64.exe</code>. If SmartScreen appears on unsigned open-source builds, click <strong>More info → Run anyway</strong>.</p>
+        </div>
+        <div class="glass-card guide-card">
+          <h4>📱 Android Unknown Apps</h4>
+          <p>Open <code>Aura-Music-Android.apk</code> and allow <strong>Install unknown apps</strong> when prompted. Future updates download and install right inside the app.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Auto-Updater Architecture Section -->
+    <section id="updater" class="section">
+      <div class="glass-card updater-panel">
+        <div>
+          <span class="section-kicker">LIVE SITE-TO-APP UPDATES</span>
+          <h2>How markiv.site Triggers In-App Updates</h2>
+          <p>
+            Every time Aura Music launches (or when you click <strong>Check Updates</strong> in Settings),
+            macOS, Windows, and Android check <code>https://markiv.site/version.json</code> first (with automatic fallback to GitHub Releases).
+          </p>
+          <ol class="steps-list">
+            <li>Upload your new <code>.dmg</code>, <code>.exe</code>, or <code>.apk</code> file to <code>/downloads/</code> on <strong>markiv.site</strong>.</li>
+            <li>Update the corresponding <code>"version"</code> (and Android <code>"versionCode"</code>) + <code>"releaseNotes"</code> inside <code>version.json</code>.</li>
+            <li>All installed Aura Music apps immediately show the Liquid Glass <strong>Update Available</strong> banner with one-click download &amp; install.</li>
+          </ol>
+        </div>
+        <div class="manifest-preview">
+          <div class="manifest-head">
+            <span>version.json</span>
+            <span>No-Cache Enabled</span>
+          </div>
+          <pre id="manifest-snippet">Loading version.json...</pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer container">
+    <p>Crafted by <strong>Vikram Bhardwaj</strong> • Aura Music • Hosted on <strong>markiv.site</strong></p>
+    <div class="footer-links">
+      <a href="https://github.com/vikrambhardwaj-28/aura-latest" target="_blank" rel="noopener">GitHub Repository</a>
+      <a href="./version.json" target="_blank" rel="noopener">Update Manifest</a>
+    </div>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="./app.js"></script>
+</body>
+</html>
